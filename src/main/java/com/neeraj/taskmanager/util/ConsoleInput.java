@@ -1,5 +1,4 @@
 // Author: Neeraj Singh
-// Project 2: Employee Task Management System (JDBC + MySQL 8)
 
 package com.neeraj.taskmanager.util;
 
@@ -11,11 +10,8 @@ import java.time.format.DateTimeParseException;
 import java.util.Scanner;
 
 /**
- * ConsoleInput helper class - user se safely input lene ke liye.
- *
- * Kyun banayi:
- * Seedha scanner.nextInt() use karne par newline (\n) ki problem aur NumberFormatException
- * se program crash ho jata hai. Yahan har input nextLine() se padhkar safely parse karte hain.
+ * Safe console input wrapper. Always reads via nextLine() before parsing
+ * to avoid Scanner's nextInt() newline bug and bad-input crashes.
  */
 public class ConsoleInput {
 
@@ -32,7 +28,7 @@ public class ConsoleInput {
             if (!line.isEmpty()) {
                 return line;
             }
-            System.out.println("  [!] Ye khaali nahi chhod sakte. Dobara likho.");
+            System.out.println("  [!] This field cannot be empty. Please try again.");
         }
     }
 
@@ -42,7 +38,7 @@ public class ConsoleInput {
     }
 
     /**
-     * Update screen ke liye: agar user Enter daba de to purani value hi rakhte hain.
+     * Used on update prompts: pressing Enter keeps the existing value.
      */
     public String readLineWithDefault(String prompt, String defaultValue) {
         System.out.print(prompt + " [" + defaultValue + "]: ");
@@ -57,7 +53,7 @@ public class ConsoleInput {
             try {
                 return Integer.parseInt(raw);
             } catch (NumberFormatException exception) {
-                System.out.println("  [!] Kripya ek sahi poora number likho (jaise 1, 2, 3).");
+                System.out.println("  [!] Please enter a valid whole number (e.g. 1, 2, 3).");
             }
         }
     }
@@ -72,7 +68,7 @@ public class ConsoleInput {
             try {
                 return Integer.parseInt(raw);
             } catch (NumberFormatException exception) {
-                System.out.println("  [!] Sahi number likho ya skip karne ke liye sirf Enter dabao.");
+                System.out.println("  [!] Enter a valid number or press Enter to skip.");
             }
         }
     }
@@ -87,19 +83,19 @@ public class ConsoleInput {
             try {
                 return Integer.parseInt(raw);
             } catch (NumberFormatException exception) {
-                System.out.println("  [!] Sahi number likho ya purani value ke liye Enter dabao.");
+                System.out.println("  [!] Enter a valid number or press Enter to keep the current value.");
             }
         }
     }
 
     public LocalDate readDate(String prompt) {
         while (true) {
-            System.out.print(prompt + " (format YYYY-MM-DD): ");
+            System.out.print(prompt + " (YYYY-MM-DD): ");
             String raw = scanner.nextLine().trim();
             try {
                 return LocalDate.parse(raw);
             } catch (DateTimeParseException exception) {
-                System.out.println("  [!] Galat date format! Sahi example: 2027-01-25");
+                System.out.println("  [!] Invalid date format. Example: 2027-01-25");
             }
         }
     }
@@ -114,7 +110,7 @@ public class ConsoleInput {
             try {
                 return LocalDate.parse(raw);
             } catch (DateTimeParseException exception) {
-                System.out.println("  [!] Galat date format! Example: 2027-01-25 ya Enter dabao.");
+                System.out.println("  [!] Invalid date format. Example: 2027-01-25, or press Enter to keep current.");
             }
         }
     }
@@ -126,14 +122,14 @@ public class ConsoleInput {
             try {
                 return Priority.valueOf(raw);
             } catch (IllegalArgumentException exception) {
-                System.out.println("  [!] Galat priority! Sirf LOW, MEDIUM, HIGH, ya CRITICAL likho.");
+                System.out.println("  [!] Invalid priority. Enter LOW, MEDIUM, HIGH, or CRITICAL.");
             }
         }
     }
 
     public Priority readOptionalPriority(String prompt) {
         while (true) {
-            System.out.print(prompt + " (LOW / MEDIUM / HIGH / CRITICAL, skip = Enter): ");
+            System.out.print(prompt + " (LOW / MEDIUM / HIGH / CRITICAL, Enter to skip): ");
             String raw = scanner.nextLine().trim().toUpperCase();
             if (raw.isEmpty()) {
                 return null;
@@ -141,7 +137,7 @@ public class ConsoleInput {
             try {
                 return Priority.valueOf(raw);
             } catch (IllegalArgumentException exception) {
-                System.out.println("  [!] Galat priority! Skip karne ke liye Enter dabao.");
+                System.out.println("  [!] Invalid priority. Press Enter to skip.");
             }
         }
     }
@@ -156,7 +152,7 @@ public class ConsoleInput {
             try {
                 return Priority.valueOf(raw);
             } catch (IllegalArgumentException exception) {
-                System.out.println("  [!] Galat priority! Purani value rakhne ke liye Enter dabao.");
+                System.out.println("  [!] Invalid priority. Press Enter to keep current.");
             }
         }
     }
@@ -168,14 +164,14 @@ public class ConsoleInput {
             try {
                 return TaskStatus.valueOf(raw);
             } catch (IllegalArgumentException exception) {
-                System.out.println("  [!] Galat status! Sirf TODO, IN_PROGRESS, ya DONE likho.");
+                System.out.println("  [!] Invalid status. Enter TODO, IN_PROGRESS, or DONE.");
             }
         }
     }
 
     public TaskStatus readOptionalStatus(String prompt) {
         while (true) {
-            System.out.print(prompt + " (TODO / IN_PROGRESS / DONE, skip = Enter): ");
+            System.out.print(prompt + " (TODO / IN_PROGRESS / DONE, Enter to skip): ");
             String raw = scanner.nextLine().trim().toUpperCase();
             if (raw.isEmpty()) {
                 return null;
@@ -183,7 +179,7 @@ public class ConsoleInput {
             try {
                 return TaskStatus.valueOf(raw);
             } catch (IllegalArgumentException exception) {
-                System.out.println("  [!] Galat status! Skip karne ke liye Enter dabao.");
+                System.out.println("  [!] Invalid status. Press Enter to skip.");
             }
         }
     }
@@ -198,7 +194,7 @@ public class ConsoleInput {
             try {
                 return TaskStatus.valueOf(raw);
             } catch (IllegalArgumentException exception) {
-                System.out.println("  [!] Galat status! Purani value rakhne ke liye Enter dabao.");
+                System.out.println("  [!] Invalid status. Press Enter to keep current.");
             }
         }
     }
@@ -207,13 +203,13 @@ public class ConsoleInput {
         while (true) {
             System.out.print(prompt + " (y/n): ");
             String raw = scanner.nextLine().trim().toLowerCase();
-            if ("y".equals(raw) || "yes".equals(raw) || "haan".equals(raw)) {
+            if ("y".equals(raw) || "yes".equals(raw)) {
                 return true;
             }
-            if ("n".equals(raw) || "no".equals(raw) || "nahi".equals(raw)) {
+            if ("n".equals(raw) || "no".equals(raw)) {
                 return false;
             }
-            System.out.println("  [!] Kripya 'y' (haan) ya 'n' (nahi) likho.");
+            System.out.println("  [!] Please enter 'y' or 'n'.");
         }
     }
 }

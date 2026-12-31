@@ -1,76 +1,62 @@
 -- Author: Neeraj Singh
--- Project 2: Employee Task Management System (JDBC + MySQL 8)
--- Ye file database ke tables (structure) banati hai.
--- Dhyan dein: pehle database select karna zaroori hai (USE task_manager_db;).
--- Docker Compose apne aap MYSQL_DATABASE ko select karke ye script chala deta hai.
+-- Employee Task Management System (Plain JDBC + MySQL 8)
+-- Creates the database tables and constraints.
+-- On local MySQL, select your database first (USE task_manager_db;).
+-- Docker Compose handles database selection automatically via MYSQL_DATABASE.
 
--- Purane tables safely hatane ke liye (child table 'tasks' pehle hatate hain kyunki FK usme hai)
+-- Drop child table first because tasks holds a foreign key to employees
 DROP TABLE IF EXISTS tasks;
 DROP TABLE IF EXISTS employees;
 
 -- ============================================================
--- TABLE 1: employees
--- Har row ek asli employee ki jankari rakhti hai.
+-- Table: employees
+-- Stores one row per employee.
 -- ============================================================
 CREATE TABLE employees (
-    -- INT AUTO_INCREMENT PRIMARY KEY:
-    -- Number ID fast hoti hai, space kam leti hai, aur database khud 1, 2, 3... assign karta hai.
-    -- PRIMARY KEY matlab: har employee ki ID unique hogi aur kabhi NULL nahi hogi.
+    -- Integer auto-increment key: compact, fast for joins, assigned by the DB
     id INT AUTO_INCREMENT PRIMARY KEY,
 
-    -- VARCHAR(100): Naam variable length ka hota hai, 100 akshar kaafi hain. NOT NULL = khaali nahi chhod sakte.
+    -- Variable-length name; cannot be left empty
     name VARCHAR(100) NOT NULL,
 
-    -- VARCHAR(150) UNIQUE: Email lamba ho sakta hai. UNIQUE database level par rokta hai ki
-    -- do employee ka same email kabhi save na ho (double protection: Service + Database).
+    -- UNIQUE enforces one email per employee at the database level as well
     email VARCHAR(150) NOT NULL UNIQUE,
 
-    -- VARCHAR(80): Department jaise Engineering, QA, HR, Design ke liye 80 chars sahi hain.
+    -- Short label such as Engineering, QA, HR, or Design
     department VARCHAR(80) NOT NULL,
 
-    -- VARCHAR(80): Job role jaise Backend Developer, QA Engineer ke liye kaafi hai.
+    -- Job title such as Backend Developer or QA Engineer
     role VARCHAR(80) NOT NULL,
 
-    -- TIMESTAMP DEFAULT CURRENT_TIMESTAMP:
-    -- Record kab bana, ye database khud automatic daal dega. Java se bhejne ki zaroorat nahi.
+    -- Filled in automatically when the row is inserted
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- ============================================================
--- TABLE 2: tasks
--- Har row ek task hai jo kisi ek asli employee ko assign hota hai.
+-- Table: tasks
+-- Stores tasks assigned to an existing employee.
 -- ============================================================
 CREATE TABLE tasks (
-    -- Unique task ID, auto-generated (1, 2, 3...)
     id INT AUTO_INCREMENT PRIMARY KEY,
 
-    -- VARCHAR(150): Task ka chhota aur saaf title.
     title VARCHAR(150) NOT NULL,
 
-    -- VARCHAR(500): Task ka detail. TEXT bhi le sakte the, par 500 char indexing aur validation ke liye simple aur safe hai.
+    -- 500 chars keeps task descriptions focused and easy to validate
     description VARCHAR(500) NOT NULL,
 
-    -- INT NOT NULL + FOREIGN KEY:
-    -- Ye column employees table ki id se juda hai.
-    -- Iska fayda: kisi nakli/deleted employee ID par task save nahi ho sakta.
-    -- ON DELETE RESTRICT: jab tak kisi employee ke naam par task hain, database us employee ko delete karne se rokega.
-    -- ON UPDATE CASCADE: agar kisi employee ki ID badle, to tasks me bhi apne aap update ho jaye.
+    -- References employees.id; ON DELETE RESTRICT blocks deleting employees
+    -- who still have tasks assigned to them.
     employee_id INT NOT NULL,
 
-    -- VARCHAR(20) + CHECK constraint:
-    -- Java ke Priority enum ke exact naam (LOW, MEDIUM, HIGH, CRITICAL) store karte hain.
-    -- VARCHAR readability aur portability (MySQL + H2 dono) ke liye ENUM se zyada aasan hota hai.
-    -- CHECK ensure karta hai ki koi galat text (jaise 'SUPER_DUPER') galti se bhi save na ho.
+    -- VARCHAR + CHECK matches Java's Priority enum and runs cleanly on both MySQL 8 and H2
     priority VARCHAR(20) NOT NULL,
 
-    -- VARCHAR(20) + CHECK constraint:
-    -- Java ke TaskStatus enum ke exact naam (TODO, IN_PROGRESS, DONE).
+    -- VARCHAR + CHECK matches Java's TaskStatus enum and avoids vendor-specific ENUM syntax
     status VARCHAR(20) NOT NULL,
 
-    -- DATE: Task ki aakhiri tareekh. Sirf date chahiye (time nahi), isliye DATE sabse sahi type hai.
+    -- Date only (no time component needed for due dates)
     due_date DATE NOT NULL,
 
-    -- Task kab banaya gaya, database khud bhar dega.
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT fk_tasks_employee
@@ -85,7 +71,7 @@ CREATE TABLE tasks (
         CHECK (status IN ('TODO', 'IN_PROGRESS', 'DONE'))
 );
 
--- Indexes: search, filter aur JOIN ko tez karne ke liye (jaise book ka index page)
+-- Indexes for joins, filters, and overdue queries
 CREATE INDEX idx_tasks_employee_id ON tasks(employee_id);
 CREATE INDEX idx_tasks_status ON tasks(status);
 CREATE INDEX idx_tasks_priority ON tasks(priority);

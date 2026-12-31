@@ -1,5 +1,4 @@
 // Author: Neeraj Singh
-// Project 2: Employee Task Management System (JDBC + MySQL 8)
 
 package com.neeraj.taskmanager.model;
 
@@ -7,11 +6,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * TaskItem model class - database ke 'tasks' table ki ek row ko Java object ke roop me dikhati hai.
- *
- * Khas baat (Project 2 me):
- * 'employeeName' column tasks table me nahi hai! Wo SQL JOIN ke through
- * employees table se laaya jata hai taaki user ko sirf ID nahi, asli naam bhi dikhe.
+ * Represents one row from the tasks table.
+ * employeeName is not stored in tasks; it comes from an INNER JOIN with employees.
  */
 public class TaskItem {
 

@@ -1,5 +1,4 @@
 // Author: Neeraj Singh
-// Project 2: Employee Task Management System (JDBC + MySQL 8)
 
 package com.neeraj.taskmanager.repository;
 
@@ -12,8 +11,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * TaskRepository interface - Project 1 wala wahi contract hai!
- * Isse TaskService ko farak nahi padta ki data memory me rakha hai ya MySQL 8 database me.
+ * Storage contract for task records.
+ * Keeps SQL filtering and dashboard aggregation behind an interface.
  */
 public interface TaskRepository {
 

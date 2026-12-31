@@ -1,12 +1,10 @@
 // Author: Neeraj Singh
-// Project 2: Employee Task Management System (JDBC + MySQL 8)
 
 package com.neeraj.taskmanager.exception;
 
 /**
- * Ye custom exception raw JDBC SQLException ko wrap karke beginner ko simple Hinglish
- * message aur pehla troubleshooting step batati hai.
- * Isse user ko bada aur darawna stack trace dekhne ki zaroorat nahi padti.
+ * Wraps raw JDBC failures with a readable message and a practical first check
+ * so users do not have to dig through long stack traces.
  */
 public class DatabaseException extends RuntimeException {
 

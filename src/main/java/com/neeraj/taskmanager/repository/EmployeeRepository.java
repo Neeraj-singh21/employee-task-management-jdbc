@@ -1,5 +1,4 @@
 // Author: Neeraj Singh
-// Project 2: Employee Task Management System (JDBC + MySQL 8)
 
 package com.neeraj.taskmanager.repository;
 
@@ -9,11 +8,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * EmployeeRepository interface - Project 1 wala wahi contract hai!
- *
- * Is project ka sabse bada lesson:
- * Service layer sirf is interface ko jaanti hai. Peeche InMemory list ho, text file ho,
- * ya asli MySQL database (JdbcEmployeeRepository) - service layer ka code nahi badalta!
+ * Storage contract for employee records.
+ * The service layer depends only on this interface, not on any JDBC class.
  */
 public interface EmployeeRepository {
 
@@ -34,12 +30,10 @@ public interface EmployeeRepository {
     boolean existsById(int employeeId);
 
     /**
-     * TRANSACTION method:
-     * Ek employee ke saare tasks kisi doosre employee ko transfer karta hai
-     * AUR us employee ko delete karta hai - dono kaam ek hi transaction me!
-     * Dono safal honge (COMMIT), ya koi bhi fail hua to dono undo ho jayenge (ROLLBACK).
+     * Transfers all tasks from one employee to another and deletes the original
+     * employee inside a single database transaction (both commit or both roll back).
      *
-     * @return kitne tasks transfer kiye gaye
+     * @return number of reassigned tasks
      */
     int deleteAndReassignTasks(int employeeIdToDelete, int targetEmployeeId);
 }

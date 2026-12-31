@@ -1,8 +1,7 @@
 <!-- Author: Neeraj Singh -->
 # EmployeeServiceTest.java
 
-Isme 9 JUnit 5 tests hain jo employee CRUD, validation, SQL `LIKE` search, aur delete protection cover karte hain.
+Nine JUnit 5 tests covering CRUD, email validation, uniqueness rules, case-insensitive SQL `LIKE` search, delete blocking, and both halves of the transaction:
 
-Sabse kaam ke do test aakhir me hain:
-- **Test 8 (`shouldReassignTasksAndDeleteEmployeeInTransaction`)**: dono SQL queries ek saath COMMIT hoti hain aur `JOIN` se naya owner name confirm hota hai.
-- **Test 9 (`shouldRollbackTransactionWhenTargetEmployeeDoesNotExist`)**: ye jaan-bujhkar repository ko direct call karta hai (taaki service ka pehle wala check skip ho) aur transaction ke *andar* ka ROLLBACK verify karta hai!
+- Test 8 verifies `COMMIT` (tasks move to the new owner, joined name updates, old employee is gone).
+- Test 9 calls `employeeRepository.deleteAndReassignTasks()` directly with a missing target ID to exercise the `ROLLBACK` path inside the transaction itself.

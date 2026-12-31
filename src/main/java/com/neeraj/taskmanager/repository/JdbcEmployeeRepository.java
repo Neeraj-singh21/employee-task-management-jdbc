@@ -1,5 +1,4 @@
 // Author: Neeraj Singh
-// Project 2: Employee Task Management System (JDBC + MySQL 8)
 
 package com.neeraj.taskmanager.repository;
 
@@ -21,13 +20,9 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * JdbcEmployeeRepository - EmployeeRepository interface ka asli JDBC + MySQL implementation.
- *
- * Khas baatein:
- * 1. Har query me PreparedStatement use hota hai (kabhi string jod kar SQL nahi banate!).
- * 2. INSERT ke baad getGeneratedKeys() se database ki banayi hui ID wapas laate hain.
- * 3. Search SQL me (LOWER + LIKE) hota hai, Java me poori list laakar filter nahi karte.
- * 4. deleteAndReassignTasks() me real JDBC Transaction (commit / rollback) dikhaya gaya hai.
+ * Plain JDBC implementation of EmployeeRepository.
+ * Uses PreparedStatement everywhere, reads generated keys on insert, pushes
+ * search down to SQL, and wraps task reassignment + delete in an explicit transaction.
  */
 public class JdbcEmployeeRepository implements EmployeeRepository {
 
@@ -69,8 +64,6 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
 
     @Override
     public Employee save(Employee employee) {
-        // try-with-resources: Connection aur PreparedStatement dono automatic band honge.
-        // Statement.RETURN_GENERATED_KEYS batata hai ki INSERT ke baad auto-increment ID wapas chahiye.
         try (Connection connection = databaseConnection.openConnection();
              PreparedStatement statement = connection.prepareStatement(INSERT_SQL, Statement.RETURN_GENERATED_KEYS)) {
 
@@ -82,23 +75,22 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
             int affectedRows = statement.executeUpdate();
             if (affectedRows == 0) {
                 throw new DatabaseException(
-                        "Employee save nahi ho paya.",
-                        "Database ne 0 rows insert ki. Schema aur permissions check karo."
+                        "Employee could not be saved.",
+                        "The database inserted 0 rows. Check table schema and user permissions."
                 );
             }
 
-            // Database se auto-generated ID wapas nikalna
             try (ResultSet generatedKeys = statement.getGeneratedKeys()) {
                 if (generatedKeys.next()) {
                     employee.setId(generatedKeys.getInt(1));
                 }
             }
 
-            // created_at aur exact saved record wapas padh lete hain
+            // Re-read the row so created_at populated by MySQL is included
             return findById(employee.getId()).orElse(employee);
 
         } catch (SQLException exception) {
-            throw DatabaseErrorTranslator.translate("Employee save karna", exception);
+            throw DatabaseErrorTranslator.translate("Saving employee", exception);
         }
     }
 
@@ -117,7 +109,7 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
             }
 
         } catch (SQLException exception) {
-            throw DatabaseErrorTranslator.translate("Employee ID se dhoondhna", exception);
+            throw DatabaseErrorTranslator.translate("Finding employee by ID", exception);
         }
     }
 
@@ -136,7 +128,7 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
             }
 
         } catch (SQLException exception) {
-            throw DatabaseErrorTranslator.translate("Employee email se dhoondhna", exception);
+            throw DatabaseErrorTranslator.translate("Finding employee by email", exception);
         }
     }
 
@@ -154,15 +146,14 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
             return employees;
 
         } catch (SQLException exception) {
-            throw DatabaseErrorTranslator.translate("Saare employees laana", exception);
+            throw DatabaseErrorTranslator.translate("Listing employees", exception);
         }
     }
 
     @Override
     public List<Employee> search(String keyword) {
         List<Employee> employees = new ArrayList<>();
-        // %keyword% ka matlab: beech me kahin bhi ye word aaye to match karo.
-        // PreparedStatement parameter me wildcard lagate hain - string jodkar SQL kabhi nahi banate!
+        // Wildcards are bound as a parameter instead of concatenated into SQL
         String pattern = "%" + keyword.trim().toLowerCase() + "%";
 
         try (Connection connection = databaseConnection.openConnection();
@@ -181,7 +172,7 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
             return employees;
 
         } catch (SQLException exception) {
-            throw DatabaseErrorTranslator.translate("Employee search karna", exception);
+            throw DatabaseErrorTranslator.translate("Searching employees", exception);
         }
     }
 
@@ -196,11 +187,10 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
             statement.setString(4, employee.getRole());
             statement.setInt(5, employee.getId());
 
-            int affectedRows = statement.executeUpdate();
-            return affectedRows > 0;
+            return statement.executeUpdate() > 0;
 
         } catch (SQLException exception) {
-            throw DatabaseErrorTranslator.translate("Employee update karna", exception);
+            throw DatabaseErrorTranslator.translate("Updating employee", exception);
         }
     }
 
@@ -210,11 +200,10 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
              PreparedStatement statement = connection.prepareStatement(DELETE_SQL)) {
 
             statement.setInt(1, employeeId);
-            int affectedRows = statement.executeUpdate();
-            return affectedRows > 0;
+            return statement.executeUpdate() > 0;
 
         } catch (SQLException exception) {
-            throw DatabaseErrorTranslator.translate("Employee delete karna", exception);
+            throw DatabaseErrorTranslator.translate("Deleting employee", exception);
         }
     }
 
@@ -230,35 +219,26 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
             }
 
         } catch (SQLException exception) {
-            throw DatabaseErrorTranslator.translate("Employee existence check karna", exception);
+            throw DatabaseErrorTranslator.translate("Checking employee existence", exception);
         }
     }
 
     /**
-     * REAL JDBC TRANSACTION DEMO:
-     * Maan lo Employee #2 ko company chhodni hai aur uske 2 tasks Employee #1 ko dene hain.
-     *
-     * Socho agar Query 1 (tasks transfer) chal gayi aur Query 2 (employee delete) fail ho gayi:
-     * To aadha kaam hoga aur data bigad jayega!
-     *
-     * Isliye hum autoCommit BAND (false) kar dete hain:
-     * - Sab kuch sahi chala -> connection.commit()  (dono changes permanent save!)
-     * - Kuch bhi fail hua   -> connection.rollback() (dono changes undo, pehle jaisa safe!)
+     * Reassigns tasks and deletes the employee inside one transaction.
+     * Kept outside try-with-resources so catch blocks can call rollback()
+     * before finally resets autoCommit and closes the connection.
      */
     @Override
     public int deleteAndReassignTasks(int employeeIdToDelete, int targetEmployeeId) {
         Connection connection = null;
         try {
             connection = databaseConnection.openConnection();
-            // Step 1: Transaction shuru - ab queries turant permanent save nahi hongi.
             connection.setAutoCommit(false);
 
-            // Step 2: Check karo ki jis employee ko tasks dene hain, wo sach me exist karta hai.
             if (!existsInConnection(connection, targetEmployeeId)) {
-                throw new NotFoundException("Target Employee ID " + targetEmployeeId + " database me nahi mila.");
+                throw new NotFoundException("Target employee ID " + targetEmployeeId + " was not found.");
             }
 
-            // Step 3 (Query A): Saare tasks purane employee se naye employee ko transfer karo.
             int reassignedCount;
             try (PreparedStatement reassignStatement = connection.prepareStatement(REASSIGN_TASKS_SQL)) {
                 reassignStatement.setInt(1, targetEmployeeId);
@@ -266,7 +246,6 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
                 reassignedCount = reassignStatement.executeUpdate();
             }
 
-            // Step 4 (Query B): Ab purane employee ko delete karo.
             int deletedRows;
             try (PreparedStatement deleteStatement = connection.prepareStatement(DELETE_SQL)) {
                 deleteStatement.setInt(1, employeeIdToDelete);
@@ -274,30 +253,27 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
             }
 
             if (deletedRows == 0) {
-                throw new NotFoundException("Delete karne wala Employee ID " + employeeIdToDelete + " nahi mila.");
+                throw new NotFoundException("Employee ID " + employeeIdToDelete + " was not found for deletion.");
             }
 
-            // Step 5: Dono queries safal! Ab permanently COMMIT kar do.
             connection.commit();
             return reassignedCount;
 
         } catch (NotFoundException notFoundException) {
-            // Agar target ya source employee nahi mila to pehli query (reassign) ko bhi ROLLBACK karo!
             rollbackSafely(connection);
             throw notFoundException;
         } catch (SQLException sqlException) {
             rollbackSafely(connection);
-            throw DatabaseErrorTranslator.translate("Tasks transfer aur employee delete (Transaction)", sqlException);
+            throw DatabaseErrorTranslator.translate("Reassigning tasks and deleting employee", sqlException);
         } catch (RuntimeException runtimeException) {
             rollbackSafely(connection);
             throw runtimeException;
         } finally {
-            // Connection close karne se pehle autoCommit wapas true set karna achhi aadat hai.
             if (connection != null) {
                 try {
                     connection.setAutoCommit(true);
                 } catch (SQLException ignored) {
-                    // Closing ke waqt ignore kar sakte hain.
+                    // Nothing useful to do while closing out
                 }
                 DatabaseConnection.closeQuietly(connection);
             }
@@ -320,14 +296,10 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
         try {
             connection.rollback();
         } catch (SQLException ignored) {
-            // Original error ko hide nahi hone dena hai.
+            // Preserve the original failure that triggered the rollback
         }
     }
 
-    /**
-     * ResultSet ki ek row ko Employee Java object me badalne wala helper method.
-     * Ek hi jagah mapping rakhne se repeat code khatam hota hai.
-     */
     private Employee mapRowToEmployee(ResultSet resultSet) throws SQLException {
         Timestamp createdAtTimestamp = resultSet.getTimestamp("created_at");
         LocalDateTime createdAt = createdAtTimestamp != null ? createdAtTimestamp.toLocalDateTime() : null;

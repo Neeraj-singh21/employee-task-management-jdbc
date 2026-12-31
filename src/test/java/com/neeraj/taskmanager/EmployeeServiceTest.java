@@ -1,5 +1,4 @@
 // Author: Neeraj Singh
-// Project 2: Employee Task Management System (JDBC + MySQL 8)
 
 package com.neeraj.taskmanager;
 
@@ -29,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * EmployeeService aur JdbcEmployeeRepository ke JUnit 5 tests (H2 in-memory DB ke saath).
+ * JUnit 5 tests for EmployeeService and JdbcEmployeeRepository using H2 in MySQL mode.
  */
 class EmployeeServiceTest {
 
@@ -51,7 +50,7 @@ class EmployeeServiceTest {
     }
 
     @Test
-    @DisplayName("1. Sahi employee add karne par database se generated ID aur createdAt milti hai")
+    @DisplayName("1. Adds a valid employee and returns generated ID and createdAt")
     void shouldAddValidEmployeeAndReturnGeneratedId() {
         Employee saved = employeeService.addEmployee(
                 "Neha Gupta", "NEHA@COMPANY.COM", "Engineering", "Java Developer"
@@ -63,7 +62,7 @@ class EmployeeServiceTest {
     }
 
     @Test
-    @DisplayName("2. Do employee ka same email nahi ho sakta (ValidationException)")
+    @DisplayName("2. Rejects duplicate email across employees")
     void shouldRejectDuplicateEmail() {
         employeeService.addEmployee("Amit", "amit@company.com", "QA", "Tester");
 
@@ -74,16 +73,16 @@ class EmployeeServiceTest {
     }
 
     @Test
-    @DisplayName("3. Galat email format reject hona chahiye")
+    @DisplayName("3. Rejects invalid email format")
     void shouldRejectInvalidEmailFormat() {
         assertThrows(
                 ValidationException.class,
-                () -> employeeService.addEmployee("Rahul", "rahul-galat-email", "Engineering", "Intern")
+                () -> employeeService.addEmployee("Rahul", "rahul-invalid-email", "Engineering", "Intern")
         );
     }
 
     @Test
-    @DisplayName("4. SQL LIKE search case-insensitive tarike se matching employees laata hai")
+    @DisplayName("4. Searches employees case-insensitively with SQL LIKE")
     void shouldSearchEmployeesByKeywordUsingSql() {
         employeeService.addEmployee("Aarav Sharma", "aarav@company.com", "Engineering", "Backend Dev");
         employeeService.addEmployee("Priya Verma", "priya@company.com", "QA", "QA Engineer");
@@ -98,7 +97,7 @@ class EmployeeServiceTest {
     }
 
     @Test
-    @DisplayName("5. Employee update karne par apna purana email allow hai, doosre ka nahi")
+    @DisplayName("5. Allows keeping own email on update but blocks another employee's email")
     void shouldUpdateEmployeeAndEnforceUniqueEmail() {
         Employee first = employeeService.addEmployee("Aarav", "aarav@company.com", "Engineering", "Dev");
         employeeService.addEmployee("Priya", "priya@company.com", "QA", "Tester");
@@ -118,7 +117,7 @@ class EmployeeServiceTest {
     }
 
     @Test
-    @DisplayName("6. Bina task wala employee seedha delete ho sakta hai")
+    @DisplayName("6. Deletes an employee with no assigned tasks")
     void shouldDeleteEmployeeWithoutTasks() {
         Employee employee = employeeService.addEmployee("Temp User", "temp@company.com", "Ops", "Support");
 
@@ -128,23 +127,23 @@ class EmployeeServiceTest {
     }
 
     @Test
-    @DisplayName("7. Jiske naam par task hai wo employee seedha delete nahi hoga")
+    @DisplayName("7. Blocks direct delete when employee still has assigned tasks")
     void shouldBlockDeletingEmployeeWithAssignedTasks() {
         Employee owner = employeeService.addEmployee("Vikram", "vikram@company.com", "Engineering", "Dev");
-        taskService.addTask("API fix", "Login timeout fix karo", owner.getId(), Priority.HIGH, LocalDate.now().plusDays(3));
+        taskService.addTask("API fix", "Fix login timeout", owner.getId(), Priority.HIGH, LocalDate.now().plusDays(3));
 
         assertThrows(ValidationException.class, () -> employeeService.deleteEmployee(owner.getId()));
         assertEquals(1, employeeService.getAllEmployees().size());
     }
 
     @Test
-    @DisplayName("8. Transaction COMMIT: tasks naye employee ko transfer hote hain aur purana employee delete hota hai")
+    @DisplayName("8. Transaction COMMIT: reassigns tasks and deletes the old employee together")
     void shouldReassignTasksAndDeleteEmployeeInTransaction() {
         Employee leaving = employeeService.addEmployee("Rohan", "rohan@company.com", "Design", "Designer");
         Employee receiver = employeeService.addEmployee("Meera", "meera@company.com", "Design", "Lead Designer");
 
-        TaskItem task1 = taskService.addTask("Logo update", "Header logo polish karo", leaving.getId(), Priority.MEDIUM, LocalDate.now().plusDays(2));
-        TaskItem task2 = taskService.addTask("Icon set", "Naye menu icons banao", leaving.getId(), Priority.LOW, LocalDate.now().plusDays(4));
+        TaskItem task1 = taskService.addTask("Logo update", "Polish header logo", leaving.getId(), Priority.MEDIUM, LocalDate.now().plusDays(2));
+        TaskItem task2 = taskService.addTask("Icon set", "Update menu icons", leaving.getId(), Priority.LOW, LocalDate.now().plusDays(4));
 
         int movedCount = employeeService.deleteEmployeeAndReassignTasks(leaving.getId(), receiver.getId());
 
@@ -156,15 +155,14 @@ class EmployeeServiceTest {
     }
 
     @Test
-    @DisplayName("9. Transaction ROLLBACK: agar target employee na ho to na task transfer honge na delete hoga")
+    @DisplayName("9. Transaction ROLLBACK: leaves tasks and employee unchanged when target is missing")
     void shouldRollbackTransactionWhenTargetEmployeeDoesNotExist() {
         Employee leaving = employeeService.addEmployee("Sonia", "sonia@company.com", "QA", "QA Engineer");
-        TaskItem task = taskService.addTask("Smoke test", "Core menu check karo", leaving.getId(), Priority.HIGH, LocalDate.now().plusDays(1));
+        TaskItem task = taskService.addTask("Smoke test", "Verify core menu flows", leaving.getId(), Priority.HIGH, LocalDate.now().plusDays(1));
 
-        // Direct repository call taaki transaction ke andar ka rollback seedha test ho sake!
+        // Call repository directly so the rollback path inside the transaction is exercised
         assertThrows(NotFoundException.class, () -> employeeRepository.deleteAndReassignTasks(leaving.getId(), 9999));
 
-        // Verify: kuch bhi nahi badla!
         assertEquals("Sonia", employeeService.getEmployeeById(leaving.getId()).getName());
         assertEquals(leaving.getId(), taskService.getTaskById(task.getId()).getEmployeeId());
     }

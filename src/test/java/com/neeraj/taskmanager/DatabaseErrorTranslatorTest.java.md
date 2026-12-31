@@ -1,4 +1,4 @@
 <!-- Author: Neeraj Singh -->
 # DatabaseErrorTranslatorTest.java
 
-3 quick unit tests — database band (`Communications link failure`), galat password (`1045`), aur missing table (`1146`). Bas itna ensure karne ke liye ki kal ko translator edit karte waqt koi friendly Hinglish tip accidentally toot na jaye.
+Three quick unit tests checking connection failures, bad credentials (`1045`), and missing table (`1146`) mappings so edits to `DatabaseErrorTranslator` cannot accidentally break the messages or troubleshooting tips.

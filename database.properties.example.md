@@ -1,8 +1,6 @@
 <!-- Author: Neeraj Singh -->
 # database.properties.example
 
-Asli `database.properties` `.gitignore` me hai, kyunki usme aapka password hota hai — aur password GitHub par kabhi nahi jana chahiye.
+The real `database.properties` file stays in `.gitignore` so database passwords never end up on GitHub.
 
-Ye example file bas isliye commit ki hai taaki repo clone karne ke baad kisi ko sochna na pade ki file ka naam kya tha ya keys kaise likhni hain (`db.url`, `db.username`, `db.password`). Copy karo, apna username/password daalo, kaam khatam.
-
-Docker use kar rahe ho to `task_user` / `task_password_123` hi direct match ho jayega.
+This template is committed so anyone cloning the repo knows the exact file name and keys (`db.url`, `db.username`, `db.password`). Copy it to `database.properties` and plug in your own credentials. If you use `docker-compose.yml`, use `task_user` / `task_password_123`.

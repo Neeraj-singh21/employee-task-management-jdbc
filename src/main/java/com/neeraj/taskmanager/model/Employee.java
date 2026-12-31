@@ -1,13 +1,11 @@
 // Author: Neeraj Singh
-// Project 2: Employee Task Management System (JDBC + MySQL 8)
 
 package com.neeraj.taskmanager.model;
 
 import java.time.LocalDateTime;
 
 /**
- * Employee model class - database ke 'employees' table ki ek row ko Java object ke roop me dikhati hai.
- * Project 1 me bhi yahi class thi; bas createdAt field DB ke TIMESTAMP se automatic aati hai.
+ * Represents one row from the employees table.
  */
 public class Employee {
 
@@ -81,7 +79,7 @@ public class Employee {
 
     @Override
     public String toString() {
-        return String.format("ID: %d | Naam: %s | Email: %s | Dept: %s | Role: %s",
+        return String.format("ID: %d | Name: %s | Email: %s | Dept: %s | Role: %s",
                 id, name, email, department, role);
     }
 }

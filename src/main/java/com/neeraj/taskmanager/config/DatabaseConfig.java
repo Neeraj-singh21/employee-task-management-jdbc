@@ -1,5 +1,4 @@
 // Author: Neeraj Singh
-// Project 2: Employee Task Management System (JDBC + MySQL 8)
 
 package com.neeraj.taskmanager.config;
 
@@ -12,12 +11,9 @@ import java.nio.file.Path;
 import java.util.Properties;
 
 /**
- * Ye class database.properties file se URL, username aur password padhti hai.
- *
- * Kyun banayi:
- * Password kabhi bhi Java code ke andar hardcode nahi karna chahiye.
- * Agar kal password ya server badle, to sirf database.properties edit karo -
- * Java code recompile karne ki bhi zaroorat nahi padegi.
+ * Reads JDBC URL, username, and password from database.properties.
+ * Keeping credentials outside Java source code avoids hardcoding secrets
+ * and lets you switch environments without recompiling.
  */
 public class DatabaseConfig {
 
@@ -33,10 +29,6 @@ public class DatabaseConfig {
         this.password = password;
     }
 
-    /**
-     * Project root se database.properties load karta hai.
-     * Agar file na mile ya koi zaroori key khaali ho, to saaf Hinglish error deta hai.
-     */
     public static DatabaseConfig loadFromDefaultFile() {
         return loadFromFile(Path.of(DEFAULT_CONFIG_FILE));
     }
@@ -44,19 +36,19 @@ public class DatabaseConfig {
     public static DatabaseConfig loadFromFile(Path configPath) {
         if (!Files.exists(configPath)) {
             throw new DatabaseException(
-                    "Config file '" + configPath.getFileName() + "' nahi mili!",
-                    "Pehle 'database.properties.example' ko copy karke 'database.properties' banao aur usme apna MySQL username/password bharo."
+                    "Config file '" + configPath.getFileName() + "' was not found.",
+                    "Copy 'database.properties.example' to 'database.properties' and enter your MySQL username and password."
             );
         }
 
         Properties properties = new Properties();
-        // try-with-resources: file stream kaam khatam hote hi apne aap band ho jayega.
+        // try-with-resources ensures the stream closes even if loading fails
         try (InputStream inputStream = Files.newInputStream(configPath)) {
             properties.load(inputStream);
         } catch (IOException exception) {
             throw new DatabaseException(
-                    "Config file '" + configPath.getFileName() + "' padhne me dikkat aayi.",
-                    "Check karo ki file readable hai aur koi dusra program use lock to nahi kar raha.",
+                    "Could not read config file '" + configPath.getFileName() + "'.",
+                    "Check file permissions and make sure no other program is locking the file.",
                     exception
             );
         }
@@ -67,8 +59,8 @@ public class DatabaseConfig {
 
         if (password == null) {
             throw new DatabaseException(
-                    "Config file me 'db.password' key missing hai.",
-                    "database.properties me 'db.password=apna_password' line add karo."
+                    "Config file is missing the 'db.password' key.",
+                    "Add 'db.password=your_password' (or leave it blank for passwordless setups) in database.properties."
             );
         }
 
@@ -79,8 +71,8 @@ public class DatabaseConfig {
         String value = properties.getProperty(key);
         if (value == null || value.trim().isEmpty()) {
             throw new DatabaseException(
-                    "Config file '" + fileName + "' me '" + key + "' khaali ya missing hai.",
-                    "database.properties.example file dekho aur '" + key + "' ki sahi value bharo."
+                    "Config file '" + fileName + "' is missing a value for '" + key + "'.",
+                    "Check database.properties.example and fill in '" + key + "'."
             );
         }
         return value.trim();

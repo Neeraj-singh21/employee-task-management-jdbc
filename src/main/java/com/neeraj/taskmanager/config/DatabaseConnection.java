@@ -1,5 +1,4 @@
 // Author: Neeraj Singh
-// Project 2: Employee Task Management System (JDBC + MySQL 8)
 
 package com.neeraj.taskmanager.config;
 
@@ -10,16 +9,9 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 
 /**
- * Ye class database ke saath JDBC Connection kholne aur safely band karne ka kaam karti hai.
- * Project 1 me jahan FileStorage class file kholti-band karti thi, Project 2 me
- * wahi bhoomika DatabaseConnection nibhati hai.
- *
- * Zaroori concept:
- * Hum har operation ke liye try-with-resources me Connection kholte aur band karte hain:
- *   try (Connection connection = databaseConnection.openConnection()) {
- *       ...
- *   }
- * Isse error aaye tab bhi Connection leak nahi hota aur apne aap close() ho jata hai.
+ * Central place for opening, validating, and safely closing JDBC connections.
+ * Callers should open connections inside a try-with-resources block so they
+ * always close properly even when an exception occurs.
  */
 public class DatabaseConnection {
 
@@ -31,8 +23,8 @@ public class DatabaseConnection {
     }
 
     /**
-     * Check karta hai ki configured URL ke liye sahi JDBC Driver classpath me maujood hai.
-     * Agar MySQL URL hai to MySQL driver load karke turant beginner ko saaf message deta hai.
+     * Checks that the MySQL driver is on the classpath when a MySQL URL is configured.
+     * Skips this check for H2 URLs used in automated tests.
      */
     private void ensureJdbcDriverAvailable() {
         String url = config.getJdbcUrl().toLowerCase();
@@ -41,8 +33,8 @@ public class DatabaseConnection {
                 Class.forName("com.mysql.cj.jdbc.Driver");
             } catch (ClassNotFoundException exception) {
                 throw new DatabaseException(
-                        "MySQL JDBC Driver ('com.mysql.cj.jdbc.Driver') nahi mila!",
-                        "pom.xml me 'mysql-connector-j' dependency check karo aur 'mvn clean package' dubara chalao.",
+                        "MySQL JDBC driver ('com.mysql.cj.jdbc.Driver') not found.",
+                        "Verify mysql-connector-j in pom.xml and rebuild with 'mvn clean package'.",
                         exception
                 );
             }
@@ -50,8 +42,7 @@ public class DatabaseConnection {
     }
 
     /**
-     * Naya JDBC Connection kholta hai.
-     * Calling code ko hamesha isey try-with-resources block me use karna chahiye.
+     * Opens a new JDBC connection. Always wrap calls in try-with-resources.
      */
     public Connection openConnection() throws SQLException {
         return DriverManager.getConnection(
@@ -62,15 +53,15 @@ public class DatabaseConnection {
     }
 
     /**
-     * App start hote hi ek baar connection test karne ke liye method.
-     * Agar DB band hai ya password galat hai, to menu dikhane se pehle hi saaf message mil jata hai.
+     * Runs a quick connectivity check at startup so configuration issues
+     * fail fast with a clear message before the menu appears.
      */
     public void testConnection() {
         try (Connection connection = openConnection()) {
             if (!connection.isValid(3)) {
                 throw new DatabaseException(
-                        "Database connection valid nahi hai.",
-                        "Check karo ki MySQL server healthy hai aur port 3306 reachable hai."
+                        "Database connection check failed.",
+                        "Verify that the MySQL server is healthy and reachable on port 3306."
                 );
             }
         } catch (SQLException exception) {
@@ -79,8 +70,7 @@ public class DatabaseConnection {
     }
 
     /**
-     * Manual close helper - un rare jagahon ke liye jahan try-with-resources direct na lag sake.
-     * Jaise rollback ya custom cleanup ke waqt.
+     * Closes a JDBC resource without masking an earlier exception (handy in finally blocks).
      */
     public static void closeQuietly(AutoCloseable resource) {
         if (resource == null) {
@@ -89,7 +79,7 @@ public class DatabaseConnection {
         try {
             resource.close();
         } catch (Exception ignored) {
-            // Band karte waqt aane wali chhoti galti ko ignore karte hain taaki asli error na chhupe.
+            // Ignore close failures so the primary error is preserved.
         }
     }
 

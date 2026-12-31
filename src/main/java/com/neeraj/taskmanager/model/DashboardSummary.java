@@ -1,14 +1,11 @@
 // Author: Neeraj Singh
-// Project 2: Employee Task Management System (JDBC + MySQL 8)
 
 package com.neeraj.taskmanager.model;
 
 import java.util.Map;
 
 /**
- * DashboardSummary ek simple data holder class (DTO) hai.
- * Isme rakhe saare numbers SQL COUNT aur GROUP BY queries se aate hain -
- * Java me poori list laakar loop se count nahi kiya jata!
+ * Holds dashboard totals computed in SQL using COUNT, GROUP BY, and LEFT JOIN.
  */
 public class DashboardSummary {
 

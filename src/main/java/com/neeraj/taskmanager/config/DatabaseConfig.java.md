@@ -1,6 +1,6 @@
 <!-- Author: Neeraj Singh -->
 # DatabaseConfig.java
 
-Password code me likhne ki galti beginner projects me sabse common hai. Ye class `database.properties` file ko runtime par padhti hai aur teen values nikal kar deti hai: `jdbcUrl`, `username`, `password`.
+Loads `db.url`, `db.username`, and `db.password` from `database.properties` at runtime so credentials never live in Java source code.
 
-Agar file nahi mili, ya `db.url` / `db.username` khaali chhoot gaya, to ye seedha readable `DatabaseException` throw kar deti hai — taaki aapko `NullPointerException` chase na karni pade. `password` key null nahi honi chahiye, par empty string (`db.password=`) allow ki hai kyunki kai local MySQL / H2 setups bina password ke chalte hain.
+If the file is missing or `db.url` / `db.username` is blank, it throws a readable `DatabaseException` right away. Empty `db.password=` values are allowed because some local MySQL and H2 setups run without a password.

@@ -1,5 +1,4 @@
 // Author: Neeraj Singh
-// Project 2: Employee Task Management System (JDBC + MySQL 8)
 
 package com.neeraj.taskmanager;
 
@@ -34,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * TaskService aur JdbcTaskRepository ke JUnit 5 tests (H2 in-memory DB ke saath).
+ * JUnit 5 tests for TaskService and JdbcTaskRepository using H2 in MySQL mode.
  */
 class TaskServiceTest {
 
@@ -61,11 +60,11 @@ class TaskServiceTest {
     }
 
     @Test
-    @DisplayName("1. Sahi task save karne par JOIN se employeeName bhi wapas milta hai")
+    @DisplayName("1. Saves a task and populates employeeName via INNER JOIN")
     void shouldAddTaskAndPopulateEmployeeNameViaJoin() {
         TaskItem saved = taskService.addTask(
                 "Build JDBC repo",
-                "PreparedStatement ke saath CRUD likho",
+                "Write CRUD using PreparedStatement",
                 aarav.getId(),
                 Priority.HIGH,
                 LocalDate.now().plusDays(5)
@@ -77,7 +76,7 @@ class TaskServiceTest {
     }
 
     @Test
-    @DisplayName("2. Non-existent employee ID par task assign karne se NotFoundException aata hai")
+    @DisplayName("2. Rejects task assigned to a missing employee")
     void shouldRejectTaskForMissingEmployee() {
         assertThrows(
                 NotFoundException.class,
@@ -86,7 +85,7 @@ class TaskServiceTest {
     }
 
     @Test
-    @DisplayName("3. Peeche ki (past) due date reject honi chahiye")
+    @DisplayName("3. Rejects a due date in the past")
     void shouldRejectPastDueDate() {
         assertThrows(
                 ValidationException.class,
@@ -95,11 +94,11 @@ class TaskServiceTest {
     }
 
     @Test
-    @DisplayName("4. SQL WHERE + LIKE search aur multi-filter sahi results dete hain")
+    @DisplayName("4. Filters tasks accurately in SQL using WHERE and LIKE")
     void shouldSearchAndFilterTasksInSql() {
         TaskItem t1 = taskService.addTask("Fix payment bug", "Checkout error", aarav.getId(), Priority.CRITICAL, LocalDate.now().plusDays(1));
         taskService.addTask("Write UI tests", "Login screen tests", priya.getId(), Priority.HIGH, LocalDate.now().plusDays(3));
-        taskService.addTask("Update docs", "Masterclass polish", aarav.getId(), Priority.LOW, LocalDate.now().plusDays(7));
+        taskService.addTask("Update docs", "Polish guide", aarav.getId(), Priority.LOW, LocalDate.now().plusDays(7));
         taskService.updateTaskStatus(t1.getId(), TaskStatus.IN_PROGRESS);
 
         List<TaskItem> byKeyword = taskService.searchAndFilterTasks("payment", null, null, null);
@@ -114,9 +113,9 @@ class TaskServiceTest {
     }
 
     @Test
-    @DisplayName("5. Task status update TODO -> IN_PROGRESS -> DONE kaam karta hai")
+    @DisplayName("5. Updates task status from TODO to IN_PROGRESS to DONE")
     void shouldUpdateTaskStatus() {
-        TaskItem task = taskService.addTask("Schema check", "Foreign keys check karo", priya.getId(), Priority.MEDIUM, LocalDate.now().plusDays(2));
+        TaskItem task = taskService.addTask("Schema check", "Review foreign keys", priya.getId(), Priority.MEDIUM, LocalDate.now().plusDays(2));
 
         TaskItem inProgress = taskService.updateTaskStatus(task.getId(), TaskStatus.IN_PROGRESS);
         assertEquals(TaskStatus.IN_PROGRESS, inProgress.getStatus());
@@ -126,7 +125,7 @@ class TaskServiceTest {
     }
 
     @Test
-    @DisplayName("6. Poora task update karne par naya owner name JOIN se refresh hota hai")
+    @DisplayName("6. Updates full task and refreshes owner name via JOIN")
     void shouldUpdateTaskDetailsAndReassignOwner() {
         TaskItem task = taskService.addTask("Old title", "Old desc", aarav.getId(), Priority.LOW, LocalDate.now().plusDays(2));
 
@@ -146,7 +145,7 @@ class TaskServiceTest {
     }
 
     @Test
-    @DisplayName("7. Task delete karne ke baad findById NotFoundException throw karta hai")
+    @DisplayName("7. Deletes a task so subsequent lookup throws NotFoundException")
     void shouldDeleteTask() {
         TaskItem task = taskService.addTask("Delete me", "Temp task", aarav.getId(), Priority.LOW, LocalDate.now().plusDays(1));
 
@@ -156,19 +155,19 @@ class TaskServiceTest {
     }
 
     @Test
-    @DisplayName("8. Dashboard SQL COUNT / GROUP BY totals aur overdue task sahi ginta hai")
+    @DisplayName("8. Computes dashboard totals and overdue count using SQL COUNT and GROUP BY")
     void shouldComputeDashboardSummaryWithSqlIncludingOverdue() throws Exception {
         taskService.addTask("Normal task", "On time", aarav.getId(), Priority.HIGH, LocalDate.now().plusDays(4));
         TaskItem doneTask = taskService.addTask("Finished task", "Complete", aarav.getId(), Priority.LOW, LocalDate.now().plusDays(2));
         taskService.updateTaskStatus(doneTask.getId(), TaskStatus.DONE);
 
-        // Overdue task seedha SQL se insert kar rahe hain (kyunki Service past due date block karti hai)
+        // Insert overdue row directly because TaskService rejects past due dates
         try (Connection connection = dbConnection.openConnection();
              PreparedStatement statement = connection.prepareStatement(
                      "INSERT INTO tasks (title, description, employee_id, priority, status, due_date) VALUES (?, ?, ?, ?, ?, ?)"
              )) {
             statement.setString(1, "Overdue bug fix");
-            statement.setString(2, "Purani date wala task");
+            statement.setString(2, "Past due date row for dashboard test");
             statement.setInt(3, priya.getId());
             statement.setString(4, "CRITICAL");
             statement.setString(5, "IN_PROGRESS");
@@ -189,7 +188,7 @@ class TaskServiceTest {
     }
 
     @Test
-    @DisplayName("9. Asli sql/seed.sql file bhi H2 MySQL-mode me bina error ke chalti hai aur overdue task rakhti hai")
+    @DisplayName("9. Loads sql/seed.sql cleanly in H2 MySQL mode with at least one overdue task")
     void shouldLoadSeedSqlSuccessfully() {
         DatabaseConnection seedDb = TestDatabaseSupport.createFreshH2Database("seed_verify_db");
         TestDatabaseSupport.executeSqlFile(seedDb, Path.of("sql/seed.sql"));

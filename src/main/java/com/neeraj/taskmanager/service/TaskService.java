@@ -1,5 +1,4 @@
 // Author: Neeraj Singh
-// Project 2: Employee Task Management System (JDBC + MySQL 8)
 
 package com.neeraj.taskmanager.service;
 
@@ -16,8 +15,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * TaskService - saare Task business rules yahan rehte hain.
- * Isme bhi koi JDBC ya MySQL import nahi hai - sirf repository interfaces use hote hain.
+ * Business rules for tasks.
+ * Depends only on repository interfaces (no java.sql or JDBC imports).
  */
 public class TaskService {
 
@@ -40,7 +39,7 @@ public class TaskService {
         validateDueDateNotInPast(dueDate);
         ensureEmployeeExists(employeeId);
 
-        // Naya task hamesha TODO status se shuru hota hai.
+        // New tasks always start in TODO status
         TaskItem newTask = new TaskItem(
                 cleanTitle,
                 cleanDescription,
@@ -58,7 +57,7 @@ public class TaskService {
 
     public TaskItem getTaskById(int taskId) {
         return taskRepository.findById(taskId)
-                .orElseThrow(() -> new NotFoundException("Task ID " + taskId + " nahi mila."));
+                .orElseThrow(() -> new NotFoundException("Task ID " + taskId + " was not found."));
     }
 
     public List<TaskItem> searchAndFilterTasks(String keyword,
@@ -66,20 +65,20 @@ public class TaskService {
                                                Priority priority,
                                                Integer employeeId) {
         if (employeeId != null && !employeeRepository.existsById(employeeId)) {
-            throw new NotFoundException("Filter ke liye diya gaya Employee ID " + employeeId + " nahi mila.");
+            throw new NotFoundException("Employee ID " + employeeId + " used in the filter does not exist.");
         }
         return taskRepository.searchAndFilter(keyword, status, priority, employeeId);
     }
 
     public TaskItem updateTaskStatus(int taskId, TaskStatus newStatus) {
         if (newStatus == null) {
-            throw new ValidationException("Task status chunnna zaroori hai.");
+            throw new ValidationException("Task status is required.");
         }
         getTaskById(taskId);
 
         boolean updated = taskRepository.updateStatus(taskId, newStatus);
         if (!updated) {
-            throw new NotFoundException("Task ID " + taskId + " ka status update nahi ho paya.");
+            throw new NotFoundException("Status for Task ID " + taskId + " could not be updated.");
         }
         return getTaskById(taskId);
     }
@@ -97,7 +96,7 @@ public class TaskService {
         String cleanDescription = validateRequiredText(description, "Task description", 500);
         validatePriority(priority);
         if (status == null) {
-            throw new ValidationException("Task status chunnna zaroori hai.");
+            throw new ValidationException("Task status is required.");
         }
         validateDueDateNotInPast(dueDate);
         ensureEmployeeExists(employeeId);
@@ -111,9 +110,9 @@ public class TaskService {
 
         boolean updated = taskRepository.update(existing);
         if (!updated) {
-            throw new NotFoundException("Task ID " + taskId + " update nahi ho paya.");
+            throw new NotFoundException("Task ID " + taskId + " could not be updated.");
         }
-        // Wapas JOIN ke saath laate hain taaki employeeName bhi naya update ho kar aaye.
+        // Re-fetch with JOIN so employeeName reflects any owner change
         return getTaskById(taskId);
     }
 
@@ -122,7 +121,7 @@ public class TaskService {
 
         boolean deleted = taskRepository.deleteById(taskId);
         if (!deleted) {
-            throw new NotFoundException("Task ID " + taskId + " delete nahi ho paya.");
+            throw new NotFoundException("Task ID " + taskId + " could not be deleted.");
         }
     }
 
@@ -133,35 +132,35 @@ public class TaskService {
     private void ensureEmployeeExists(int employeeId) {
         if (!employeeRepository.existsById(employeeId)) {
             throw new NotFoundException(
-                    "Employee ID " + employeeId + " database me nahi mila. Task sirf asli employee ko hi diya ja sakta hai."
+                    "Employee ID " + employeeId + " does not exist. Tasks can only be assigned to an existing employee."
             );
         }
     }
 
     private void validatePriority(Priority priority) {
         if (priority == null) {
-            throw new ValidationException("Priority chunnna zaroori hai (LOW, MEDIUM, HIGH, CRITICAL).");
+            throw new ValidationException("Priority is required (LOW, MEDIUM, HIGH, CRITICAL).");
         }
     }
 
     private void validateDueDateNotInPast(LocalDate dueDate) {
         if (dueDate == null) {
-            throw new ValidationException("Due date khaali nahi ho sakti.");
+            throw new ValidationException("Due date cannot be empty.");
         }
         if (dueDate.isBefore(LocalDate.now())) {
             throw new ValidationException(
-                    "Due date peeche ki nahi ho sakti! Aaj ya aage ki date dalo (aaj: " + LocalDate.now() + ")."
+                    "Due date cannot be in the past. Use today (" + LocalDate.now() + ") or a later date."
             );
         }
     }
 
     private String validateRequiredText(String value, String fieldName, int maxLength) {
         if (value == null || value.trim().isEmpty()) {
-            throw new ValidationException(fieldName + " khaali nahi ho sakta.");
+            throw new ValidationException(fieldName + " cannot be empty.");
         }
         String trimmed = value.trim();
         if (trimmed.length() > maxLength) {
-            throw new ValidationException(fieldName + " " + maxLength + " aksharon se bada nahi ho sakta.");
+            throw new ValidationException(fieldName + " cannot exceed " + maxLength + " characters.");
         }
         return trimmed;
     }

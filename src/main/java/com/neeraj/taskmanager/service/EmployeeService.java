@@ -1,5 +1,4 @@
 // Author: Neeraj Singh
-// Project 2: Employee Task Management System (JDBC + MySQL 8)
 
 package com.neeraj.taskmanager.service;
 
@@ -14,17 +13,11 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * EmployeeService - saare Employee business rules yahan rehte hain.
- *
- * DHYAN SE DEKHO:
- * Is class me kahin bhi 'java.sql' ya 'JdbcEmployeeRepository' ka naam nahi hai!
- * Ye sirf EmployeeRepository aur TaskRepository interfaces par depend karti hai.
- * Isi wajah se Project 1 (FileStorage/InMemory) se Project 2 (MySQL JDBC) par aane par
- * service layer ko bilkul todna nahi pada!
+ * Business rules for employees.
+ * Depends only on repository interfaces (no java.sql or JDBC imports).
  */
 public class EmployeeService {
 
-    // Simple aur reliable email validation pattern
     private static final Pattern EMAIL_PATTERN =
             Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
 
@@ -37,17 +30,16 @@ public class EmployeeService {
     }
 
     public Employee addEmployee(String name, String email, String department, String role) {
-        String cleanName = validateRequiredText(name, "Employee ka naam", 100);
+        String cleanName = validateRequiredText(name, "Employee name", 100);
         String cleanEmail = validateEmail(email);
         String cleanDepartment = validateRequiredText(department, "Department", 80);
         String cleanRole = validateRequiredText(role, "Role", 80);
 
-        // Rule 1: Do employee ka same email nahi ho sakta.
-        // Note: Ye rule database ke UNIQUE constraint par bhi laga hai (double safety!).
+        // Checked here for quick feedback; the DB UNIQUE constraint backs it up
         Optional<Employee> existing = employeeRepository.findByEmail(cleanEmail);
         if (existing.isPresent()) {
             throw new ValidationException(
-                    "Email '" + cleanEmail + "' pehle se Employee ID " + existing.get().getId() + " ke paas hai."
+                    "Email '" + cleanEmail + "' is already assigned to Employee ID " + existing.get().getId() + "."
             );
         }
 
@@ -61,12 +53,12 @@ public class EmployeeService {
 
     public Employee getEmployeeById(int employeeId) {
         return employeeRepository.findById(employeeId)
-                .orElseThrow(() -> new NotFoundException("Employee ID " + employeeId + " nahi mila."));
+                .orElseThrow(() -> new NotFoundException("Employee ID " + employeeId + " was not found."));
     }
 
     public List<Employee> searchEmployees(String keyword) {
         if (keyword == null || keyword.trim().isEmpty()) {
-            throw new ValidationException("Search keyword khaali nahi ho sakta.");
+            throw new ValidationException("Search keyword cannot be empty.");
         }
         return employeeRepository.search(keyword.trim());
     }
@@ -74,17 +66,17 @@ public class EmployeeService {
     public Employee updateEmployee(int employeeId, String name, String email, String department, String role) {
         Employee existing = getEmployeeById(employeeId);
 
-        String cleanName = validateRequiredText(name, "Employee ka naam", 100);
+        String cleanName = validateRequiredText(name, "Employee name", 100);
         String cleanEmail = validateEmail(email);
         String cleanDepartment = validateRequiredText(department, "Department", 80);
         String cleanRole = validateRequiredText(role, "Role", 80);
 
-        // Agar email badla gaya hai to check karo ki kisi DOOSRE employee ka na ho.
+        // Allow keeping the employee's own email, reject emails owned by someone else
         Optional<Employee> employeeWithSameEmail = employeeRepository.findByEmail(cleanEmail);
         if (employeeWithSameEmail.isPresent() && employeeWithSameEmail.get().getId() != employeeId) {
             throw new ValidationException(
-                    "Email '" + cleanEmail + "' pehle se kisi doosre employee (ID "
-                            + employeeWithSameEmail.get().getId() + ") ke paas hai."
+                    "Email '" + cleanEmail + "' is already used by Employee ID "
+                            + employeeWithSameEmail.get().getId() + "."
             );
         }
 
@@ -95,14 +87,14 @@ public class EmployeeService {
 
         boolean updated = employeeRepository.update(existing);
         if (!updated) {
-            throw new NotFoundException("Employee ID " + employeeId + " update nahi ho paya.");
+            throw new NotFoundException("Employee ID " + employeeId + " could not be updated.");
         }
         return existing;
     }
 
     /**
-     * Normal delete: agar employee ke naam par ek bhi task hai, to delete mana kar dega!
-     * Ye rule Service me bhi hai aur database ke FOREIGN KEY (ON DELETE RESTRICT) me bhi.
+     * Deletes an employee directly only when no tasks are assigned to them.
+     * The database foreign key (ON DELETE RESTRICT) enforces the same rule.
      */
     public void deleteEmployee(int employeeId) {
         getEmployeeById(employeeId);
@@ -110,30 +102,28 @@ public class EmployeeService {
         int assignedTaskCount = taskRepository.countByEmployeeId(employeeId);
         if (assignedTaskCount > 0) {
             throw new ValidationException(
-                    "Employee ID " + employeeId + " ko seedha delete nahi kar sakte kyunki uske naam par "
-                            + assignedTaskCount + " task(s) hain. Pehle tasks kisi doosre employee ko transfer karein."
+                    "Cannot delete Employee ID " + employeeId + " directly because "
+                            + assignedTaskCount + " task(s) are still assigned. Reassign those tasks first."
             );
         }
 
         boolean deleted = employeeRepository.deleteById(employeeId);
         if (!deleted) {
-            throw new NotFoundException("Employee ID " + employeeId + " nahi mila.");
+            throw new NotFoundException("Employee ID " + employeeId + " was not found.");
         }
     }
 
     /**
-     * Transaction wala delete:
-     * Employee ke saare tasks target employee ko transfer karta hai AUR employee ko delete karta hai.
-     * Dono kaam ek hi atomic transaction me hote hain (commit / rollback).
+     * Reassigns all tasks to targetEmployeeId and deletes employeeIdToDelete
+     * inside a single atomic transaction.
      */
     public int deleteEmployeeAndReassignTasks(int employeeIdToDelete, int targetEmployeeId) {
         if (employeeIdToDelete == targetEmployeeId) {
             throw new ValidationException(
-                    "Same employee ko tasks transfer nahi kar sakte! Koi doosra target employee chuno."
+                    "Cannot reassign tasks to the same employee being deleted. Pick a different employee."
             );
         }
 
-        // Source aur target dono ke exist karne ki jaanch (target DB transaction ke andar bhi check hota hai)
         getEmployeeById(employeeIdToDelete);
         getEmployeeById(targetEmployeeId);
 
@@ -146,11 +136,11 @@ public class EmployeeService {
 
     private String validateRequiredText(String value, String fieldName, int maxLength) {
         if (value == null || value.trim().isEmpty()) {
-            throw new ValidationException(fieldName + " khaali nahi ho sakta.");
+            throw new ValidationException(fieldName + " cannot be empty.");
         }
         String trimmed = value.trim();
         if (trimmed.length() > maxLength) {
-            throw new ValidationException(fieldName + " " + maxLength + " aksharon se bada nahi ho sakta.");
+            throw new ValidationException(fieldName + " cannot exceed " + maxLength + " characters.");
         }
         return trimmed;
     }
@@ -158,7 +148,7 @@ public class EmployeeService {
     private String validateEmail(String email) {
         String cleanEmail = validateRequiredText(email, "Email", 150).toLowerCase();
         if (!EMAIL_PATTERN.matcher(cleanEmail).matches()) {
-            throw new ValidationException("Email '" + email + "' galat format me hai. Sahi example: name@company.com");
+            throw new ValidationException("Email '" + email + "' is not in a valid format (example: name@company.com).");
         }
         return cleanEmail;
     }

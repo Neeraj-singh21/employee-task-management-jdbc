@@ -1,5 +1,4 @@
 // Author: Neeraj Singh
-// Project 2: Employee Task Management System (JDBC + MySQL 8)
 
 package com.neeraj.taskmanager;
 
@@ -14,11 +13,8 @@ import java.sql.SQLException;
 import java.sql.Statement;
 
 /**
- * Tests ke liye helper class.
- * Har test ko bilkul fresh H2 in-memory database (MySQL mode me) deti hai
- * aur wahi asli 'sql/schema.sql' file chalati hai jo production MySQL me chalti hai!
- *
- * Iska faayda: bina MySQL install ya start kiye saare JUnit 5 tests tez aur reliable chalte hain.
+ * Helper for tests. Spins up a fresh H2 in-memory database in MySQL mode
+ * and runs the real sql/schema.sql script so tests do not require a live MySQL server.
  */
 public final class TestDatabaseSupport {
 
@@ -38,10 +34,10 @@ public final class TestDatabaseSupport {
         try {
             sqlContent = Files.readString(sqlFilePath);
         } catch (IOException exception) {
-            throw new RuntimeException("Test SQL file padh nahi paye: " + sqlFilePath, exception);
+            throw new RuntimeException("Could not read SQL file: " + sqlFilePath, exception);
         }
 
-        // Single-line '--' comments hata kar ';' par split karte hain
+        // Strip single-line '--' comments before splitting on semicolons
         StringBuilder cleanedSql = new StringBuilder();
         for (String line : sqlContent.split("\\R")) {
             String trimmed = line.trim();
@@ -61,7 +57,7 @@ public final class TestDatabaseSupport {
                 }
             }
         } catch (SQLException exception) {
-            throw new RuntimeException("Test SQL execute karte waqt error (" + sqlFilePath + "): " + exception.getMessage(), exception);
+            throw new RuntimeException("Failed executing SQL file (" + sqlFilePath + "): " + exception.getMessage(), exception);
         }
     }
 }

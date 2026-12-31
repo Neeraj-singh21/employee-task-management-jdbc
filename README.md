@@ -8,7 +8,7 @@ A console-based Employee Task Management System built with **plain JDBC and MySQ
 
 - **New here?** Follow [STEP_BY_STEP_GUIDE.md](STEP_BY_STEP_GUIDE.md) to clone, configure, and run it locally.
 - **Want to trace the codebase in order?** Open [PROJECT_FLOW_0_TO_END.md](PROJECT_FLOW_0_TO_END.md) (every file also has a short `<filename>.md` note right underneath it).
-- **Deep dive notes:** Read [MASTERCLASS.md](MASTERCLASS.md) for SQL breakdowns, JDBC diagrams, transactions, troubleshooting, exercises, and interview Q&A *(written in Hinglish)*.
+- **Deep dive notes:** Read [MASTERCLASS.md](MASTERCLASS.md) for SQL breakdowns, JDBC diagrams, transactions, troubleshooting, exercises, and interview Q&A.
 
 ---
 
@@ -40,7 +40,7 @@ employee-task-management-jdbc/
 ├── run.sh                                   # Linux / macOS / Git Bash build + run script
 ├── STEP_BY_STEP_GUIDE.md                    # Beginner setup guide (clone to local run)
 ├── PROJECT_FLOW_0_TO_END.md                 # End-to-end file execution order and diagram
-├── MASTERCLASS.md                           # 12-chapter JDBC & SQL guide (Hinglish)
+├── MASTERCLASS.md                           # 12-chapter JDBC & SQL reference guide
 ├── README.md                                # Project overview and setup
 ├── sql/
 │   ├── schema.sql                           # employees & tasks tables, PK, FK, UNIQUE, CHECK, indexes

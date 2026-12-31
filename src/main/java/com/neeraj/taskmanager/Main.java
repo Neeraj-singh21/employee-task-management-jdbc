@@ -1,5 +1,4 @@
 // Author: Neeraj Singh
-// Project 2: Employee Task Management System (JDBC + MySQL 8)
 
 package com.neeraj.taskmanager;
 
@@ -27,12 +26,8 @@ import java.util.Map;
 import java.util.Scanner;
 
 /**
- * Main class - Console Menu aur saari layers ko aapas me jodne (wiring) ka kaam yahi karti hai.
- *
- * Project 1 se sirf ye 3 lines badli hain (neeche main() me):
- * Pehle: InMemoryEmployeeRepository / FileStorage banate the.
- * Ab:    JdbcEmployeeRepository / JdbcTaskRepository banate hain!
- * Baaki menu aur services bilkul waisi ki waisi hain!
+ * Application entry point. Checks database connectivity on startup,
+ * wires repositories and services manually, and runs the 12-option menu.
  */
 public class Main {
 
@@ -49,29 +44,26 @@ public class Main {
     public static void main(String[] args) {
         printBanner();
 
-        // Step 1: Config aur Database connection initialize karo.
         DatabaseConnection databaseConnection;
         try {
             DatabaseConfig config = DatabaseConfig.loadFromDefaultFile();
             databaseConnection = new DatabaseConnection(config);
-            System.out.println("Database se connect kar rahe hain...");
+            System.out.println("Connecting to database...");
             databaseConnection.testConnection();
-            System.out.println("Connection safal raha! URL: " + config.getJdbcUrl());
+            System.out.println("Connected to: " + config.getJdbcUrl());
         } catch (DatabaseException exception) {
             printDatabaseError(exception);
-            System.out.println("\nProgram abhi band ho raha hai. Upar diya step fix karke dubara chalao.");
+            System.out.println("\nExiting. Fix the issue above and run the app again.");
             return;
         }
 
-        // Step 2: Dependency Wiring (Manual Dependency Injection - Project 3 me yahi Spring karega!).
-        // Dhyan do: left side par INTERFACE hai, right side par JDBC class.
+        // Manual wiring: services depend on repository interfaces, not JDBC classes
         EmployeeRepository employeeRepository = new JdbcEmployeeRepository(databaseConnection);
         TaskRepository taskRepository = new JdbcTaskRepository(databaseConnection);
 
         EmployeeService employeeService = new EmployeeService(employeeRepository, taskRepository);
         TaskService taskService = new TaskService(taskRepository, employeeRepository);
 
-        // Step 3: Console menu start karo.
         try (Scanner scanner = new Scanner(System.in)) {
             ConsoleInput consoleInput = new ConsoleInput(scanner);
             Main app = new Main(employeeService, taskService, consoleInput);
@@ -83,7 +75,7 @@ public class Main {
         boolean running = true;
         while (running) {
             printMenu();
-            int choice = input.readInt("Apna option chuno (0-12): ");
+            int choice = input.readInt("Choose an option (0-12): ");
             System.out.println();
 
             try {
@@ -102,25 +94,24 @@ public class Main {
                     case 12 -> handleDashboard();
                     case 0 -> {
                         running = false;
-                        System.out.println("Bye! Happy coding - Author: Neeraj Singh");
+                        System.out.println("Goodbye! - Author: Neeraj Singh");
                     }
-                    default -> System.out.println("[!] Galat option! Kripya 0 se 12 ke beech koi number dalo.");
+                    default -> System.out.println("[!] Invalid option. Enter a number between 0 and 12.");
                 }
             } catch (ValidationException | NotFoundException exception) {
-                System.out.println("[Rule / Input Error] " + exception.getMessage());
+                System.out.println("[Input / Rule Error] " + exception.getMessage());
             } catch (DatabaseException exception) {
                 printDatabaseError(exception);
             } catch (Exception unexpectedException) {
-                // Beginner ko kabhi lamba raw stack trace nahi dikhate.
-                System.out.println("[Unexpected Error] Kuch gadbad ho gayi: " + unexpectedException.getMessage());
-                System.out.println("Tip: Agar ye database se judi dikkat hai, to MASTERCLASS.md Chapter 9 dekho.");
+                System.out.println("[Unexpected Error] " + unexpectedException.getMessage());
+                System.out.println("Tip: See MASTERCLASS.md Chapter 9 for common troubleshooting steps.");
             }
         }
     }
 
     private static void printBanner() {
         System.out.println("============================================================");
-        System.out.println("  EMPLOYEE TASK MANAGEMENT SYSTEM - PROJECT 2 (JDBC+MySQL)");
+        System.out.println("  EMPLOYEE TASK MANAGEMENT SYSTEM (PLAIN JDBC + MYSQL 8)");
         System.out.println("  Author: Neeraj Singh");
         System.out.println("============================================================");
     }
@@ -129,217 +120,215 @@ public class Main {
         System.out.println();
         System.out.println("----------------------- MAIN MENU -----------------------");
         System.out.println("  [Employees]");
-        System.out.println("   1. Employee Add karo");
-        System.out.println("   2. Saare Employees dekho");
-        System.out.println("   3. Employee Search karo (SQL LIKE)");
-        System.out.println("   4. Employee Update karo");
-        System.out.println("   5. Employee Delete karo (Reassign Transaction option ke saath)");
+        System.out.println("   1. Add employee");
+        System.out.println("   2. View all employees");
+        System.out.println("   3. Search employees (SQL LIKE)");
+        System.out.println("   4. Update employee");
+        System.out.println("   5. Delete employee (with task reassignment transaction)");
         System.out.println("  [Tasks]");
-        System.out.println("   6. Task Add karo");
-        System.out.println("   7. Saare Tasks dekho (Employee Naam - SQL JOIN)");
-        System.out.println("   8. Task Search / Filter karo (SQL WHERE)");
-        System.out.println("   9. Task Status Update karo");
-        System.out.println("  10. Task Update karo");
-        System.out.println("  11. Task Delete karo");
+        System.out.println("   6. Add task");
+        System.out.println("   7. View all tasks (owner name via SQL JOIN)");
+        System.out.println("   8. Search / filter tasks (SQL WHERE)");
+        System.out.println("   9. Update task status");
+        System.out.println("  10. Update task");
+        System.out.println("  11. Delete task");
         System.out.println("  [Summary]");
-        System.out.println("  12. Dashboard dekho (SQL COUNT + GROUP BY)");
-        System.out.println("   0. Bahar niklo (Exit)");
+        System.out.println("  12. View dashboard (SQL COUNT + GROUP BY)");
+        System.out.println("   0. Exit");
         System.out.println("---------------------------------------------------------");
     }
 
     private void handleAddEmployee() {
-        System.out.println("--- Naya Employee Add Karo ---");
-        String name = input.readRequiredLine("Naam: ");
+        System.out.println("--- Add Employee ---");
+        String name = input.readRequiredLine("Name: ");
         String email = input.readRequiredLine("Email: ");
         String department = input.readRequiredLine("Department: ");
         String role = input.readRequiredLine("Role: ");
 
         Employee saved = employeeService.addEmployee(name, email, department, role);
-        System.out.println("[SUCCESS] Employee save ho gaya! Database ne ID di hai: " + saved.getId());
+        System.out.println("[OK] Employee saved with generated ID: " + saved.getId());
         System.out.println("  -> " + saved);
     }
 
     private void handleListEmployees() {
-        System.out.println("--- Saare Employees ---");
+        System.out.println("--- All Employees ---");
         List<Employee> employees = employeeService.getAllEmployees();
         if (employees.isEmpty()) {
-            System.out.println("Abhi database me koi employee nahi hai.");
+            System.out.println("No employees found in the database.");
             return;
         }
         for (Employee employee : employees) {
             System.out.println("  " + employee);
         }
-        System.out.println("Total employees dikhaye gaye: " + employees.size());
+        System.out.println("Total employees: " + employees.size());
     }
 
     private void handleSearchEmployees() {
-        System.out.println("--- Employee Search (SQL WHERE + LIKE) ---");
-        String keyword = input.readRequiredLine("Keyword (naam / email / department / role): ");
+        System.out.println("--- Search Employees (SQL WHERE + LIKE) ---");
+        String keyword = input.readRequiredLine("Keyword (name / email / department / role): ");
         List<Employee> matches = employeeService.searchEmployees(keyword);
         if (matches.isEmpty()) {
-            System.out.println("'" + keyword + "' se milta koi employee nahi mila.");
+            System.out.println("No employees matched '" + keyword + "'.");
             return;
         }
         for (Employee employee : matches) {
             System.out.println("  " + employee);
         }
-        System.out.println("Total match mile: " + matches.size());
+        System.out.println("Matches found: " + matches.size());
     }
 
     private void handleUpdateEmployee() {
-        System.out.println("--- Employee Update Karo ---");
-        int employeeId = input.readInt("Update karne wale Employee ki ID: ");
+        System.out.println("--- Update Employee ---");
+        int employeeId = input.readInt("Employee ID to update: ");
         Employee existing = employeeService.getEmployeeById(employeeId);
         System.out.println("Current: " + existing);
-        System.out.println("(Purani value rakhni ho to seedha Enter dabao)");
+        System.out.println("(Press Enter to keep the existing value)");
 
-        String name = input.readLineWithDefault("Naam", existing.getName());
+        String name = input.readLineWithDefault("Name", existing.getName());
         String email = input.readLineWithDefault("Email", existing.getEmail());
         String department = input.readLineWithDefault("Department", existing.getDepartment());
         String role = input.readLineWithDefault("Role", existing.getRole());
 
         Employee updated = employeeService.updateEmployee(employeeId, name, email, department, role);
-        System.out.println("[SUCCESS] Employee update ho gaya!");
+        System.out.println("[OK] Employee updated.");
         System.out.println("  -> " + updated);
     }
 
     /**
-     * Option 5 me dono cheezein sikhti hain:
-     * 1. Agar tasks hain to normal delete mana ho jayega (Service + Foreign Key safety).
-     * 2. Beginner chahe to tasks kisi doosre employee ko transfer karke EK HI TRANSACTION me delete kar sakta hai!
+     * Blocks direct deletion if tasks exist, and offers a single-transaction
+     * reassign-and-delete flow instead.
      */
     private void handleDeleteEmployee() {
-        System.out.println("--- Employee Delete Karo ---");
-        int employeeId = input.readInt("Delete karne wale Employee ki ID: ");
+        System.out.println("--- Delete Employee ---");
+        int employeeId = input.readInt("Employee ID to delete: ");
         Employee existing = employeeService.getEmployeeById(employeeId);
         int assignedTasks = employeeService.countAssignedTasks(employeeId);
 
-        System.out.println("Chuna gaya employee: " + existing);
+        System.out.println("Selected: " + existing);
         if (assignedTasks == 0) {
-            if (input.readYesNo("Kya aap pakka is employee ko delete karna chahte ho?")) {
+            if (input.readYesNo("Delete this employee?")) {
                 employeeService.deleteEmployee(employeeId);
-                System.out.println("[SUCCESS] Employee ID " + employeeId + " delete ho gaya.");
+                System.out.println("[OK] Employee ID " + employeeId + " deleted.");
             } else {
-                System.out.println("Delete cancel kar diya gaya.");
+                System.out.println("Deletion cancelled.");
             }
             return;
         }
 
-        // Yahan Transaction ka real-world use case dikhaya jaata hai!
-        System.out.println("[Warning] Is employee ke naam par abhi " + assignedTasks + " task(s) hain.");
-        System.out.println("Rule: Jiske naam par task ho wo seedha delete nahi hota (Foreign Key rule).");
+        System.out.println("[Warning] This employee currently has " + assignedTasks + " assigned task(s).");
+        System.out.println("Direct deletion is blocked by both the service rule and the foreign key constraint.");
 
         boolean wantTransferAndDelete = input.readYesNo(
-                "Kya aap uske saare tasks kisi doosre employee ko transfer karke (TRANSACTION me) delete karna chahte ho?"
+                "Reassign all tasks to another employee and delete in a single transaction?"
         );
         if (!wantTransferAndDelete) {
-            System.out.println("Delete cancel kar diya gaya. Data bilkul safe hai.");
+            System.out.println("Deletion cancelled. No changes were made.");
             return;
         }
 
-        System.out.println("\nAvailable doosre employees:");
+        System.out.println("\nOther available employees:");
         for (Employee employee : employeeService.getAllEmployees()) {
             if (employee.getId() != employeeId) {
                 System.out.println("  " + employee);
             }
         }
 
-        int targetEmployeeId = input.readInt("\nTasks kis Employee ID ko transfer karne hain? ");
+        int targetEmployeeId = input.readInt("\nTarget Employee ID to receive tasks: ");
         int movedCount = employeeService.deleteEmployeeAndReassignTasks(employeeId, targetEmployeeId);
-        System.out.println("[SUCCESS - COMMITTED] " + movedCount + " task(s) Employee ID " + targetEmployeeId
-                + " ko transfer ho gaye AUR Employee ID " + employeeId + " delete ho gaya!");
+        System.out.println("[OK - COMMITTED] Reassigned " + movedCount + " task(s) to Employee ID "
+                + targetEmployeeId + " and deleted Employee ID " + employeeId + ".");
     }
 
     private void handleAddTask() {
-        System.out.println("--- Naya Task Add Karo ---");
-        String title = input.readRequiredLine("Task Title: ");
+        System.out.println("--- Add Task ---");
+        String title = input.readRequiredLine("Task title: ");
         String description = input.readRequiredLine("Description: ");
         int employeeId = input.readInt("Assign to Employee ID: ");
         Priority priority = input.readPriority("Priority");
-        LocalDate dueDate = input.readDate("Due Date");
+        LocalDate dueDate = input.readDate("Due date");
 
         TaskItem saved = taskService.addTask(title, description, employeeId, priority, dueDate);
-        System.out.println("[SUCCESS] Task save ho gaya! Database ne ID di hai: " + saved.getId());
+        System.out.println("[OK] Task saved with generated ID: " + saved.getId());
         System.out.println("  -> " + saved);
     }
 
     private void handleListTasks() {
-        System.out.println("--- Saare Tasks (Employee naam SQL JOIN se) ---");
+        System.out.println("--- All Tasks (Owner Name via SQL JOIN) ---");
         List<TaskItem> tasks = taskService.getAllTasks();
         if (tasks.isEmpty()) {
-            System.out.println("Abhi database me koi task nahi hai.");
+            System.out.println("No tasks found in the database.");
             return;
         }
         for (TaskItem task : tasks) {
             System.out.println("  " + task);
             System.out.println("     Details: " + task.getDescription());
         }
-        System.out.println("Total tasks dikhaye gaye: " + tasks.size());
+        System.out.println("Total tasks: " + tasks.size());
     }
 
     private void handleSearchAndFilterTasks() {
-        System.out.println("--- Task Search / Filter (SQL WHERE + LIKE) ---");
-        System.out.println("(Kisi filter ko skip karna ho to seedha Enter dabao)");
+        System.out.println("--- Search / Filter Tasks (SQL WHERE + LIKE) ---");
+        System.out.println("(Press Enter to skip any filter)");
 
-        String keyword = input.readOptionalLine("Keyword (title / description / employee name): ");
+        String keyword = input.readOptionalLine("Keyword (title / description / owner name): ");
         TaskStatus status = input.readOptionalStatus("Status filter");
         Priority priority = input.readOptionalPriority("Priority filter");
-        Integer employeeId = input.readOptionalInt("Employee ID filter (skip = Enter): ");
+        Integer employeeId = input.readOptionalInt("Employee ID filter (Enter to skip): ");
 
         List<TaskItem> results = taskService.searchAndFilterTasks(keyword, status, priority, employeeId);
         if (results.isEmpty()) {
-            System.out.println("In filters ke saath koi task nahi mila.");
+            System.out.println("No tasks matched those filters.");
             return;
         }
         for (TaskItem task : results) {
             System.out.println("  " + task);
             System.out.println("     Details: " + task.getDescription());
         }
-        System.out.println("Total filter matches: " + results.size());
+        System.out.println("Matches found: " + results.size());
     }
 
     private void handleUpdateTaskStatus() {
-        System.out.println("--- Task Status Update Karo ---");
+        System.out.println("--- Update Task Status ---");
         int taskId = input.readInt("Task ID: ");
         TaskItem existing = taskService.getTaskById(taskId);
         System.out.println("Current: " + existing);
 
-        TaskStatus newStatus = input.readStatus("Naya Status");
+        TaskStatus newStatus = input.readStatus("New status");
         TaskItem updated = taskService.updateTaskStatus(taskId, newStatus);
-        System.out.println("[SUCCESS] Status update ho gaya!");
+        System.out.println("[OK] Status updated.");
         System.out.println("  -> " + updated);
     }
 
     private void handleUpdateTask() {
-        System.out.println("--- Poora Task Update Karo ---");
-        int taskId = input.readInt("Update karne wale Task ki ID: ");
+        System.out.println("--- Update Task ---");
+        int taskId = input.readInt("Task ID to update: ");
         TaskItem existing = taskService.getTaskById(taskId);
         System.out.println("Current: " + existing);
-        System.out.println("(Purani value rakhni ho to seedha Enter dabao)");
+        System.out.println("(Press Enter to keep the existing value)");
 
         String title = input.readLineWithDefault("Title", existing.getTitle());
         String description = input.readLineWithDefault("Description", existing.getDescription());
         int employeeId = input.readIntWithDefault("Assigned Employee ID", existing.getEmployeeId());
         Priority priority = input.readPriorityWithDefault("Priority", existing.getPriority());
         TaskStatus status = input.readStatusWithDefault("Status", existing.getStatus());
-        LocalDate dueDate = input.readDateWithDefault("Due Date", existing.getDueDate());
+        LocalDate dueDate = input.readDateWithDefault("Due date", existing.getDueDate());
 
         TaskItem updated = taskService.updateTask(taskId, title, description, employeeId, priority, status, dueDate);
-        System.out.println("[SUCCESS] Task update ho gaya!");
+        System.out.println("[OK] Task updated.");
         System.out.println("  -> " + updated);
     }
 
     private void handleDeleteTask() {
-        System.out.println("--- Task Delete Karo ---");
-        int taskId = input.readInt("Delete karne wale Task ki ID: ");
+        System.out.println("--- Delete Task ---");
+        int taskId = input.readInt("Task ID to delete: ");
         TaskItem existing = taskService.getTaskById(taskId);
         System.out.println("Task: " + existing);
 
-        if (input.readYesNo("Kya aap pakka is task ko delete karna chahte ho?")) {
+        if (input.readYesNo("Delete this task?")) {
             taskService.deleteTask(taskId);
-            System.out.println("[SUCCESS] Task ID " + taskId + " delete ho gaya.");
+            System.out.println("[OK] Task ID " + taskId + " deleted.");
         } else {
-            System.out.println("Delete cancel kar diya gaya.");
+            System.out.println("Deletion cancelled.");
         }
     }
 
@@ -350,7 +339,7 @@ public class Main {
         System.out.println("Total Employees : " + summary.getTotalEmployees());
         System.out.println("Total Tasks     : " + summary.getTotalTasks());
         System.out.println("Overdue Tasks   : " + summary.getOverdueTasks()
-                + (summary.getOverdueTasks() > 0 ? "  <-- Dhyan do!" : ""));
+                + (summary.getOverdueTasks() > 0 ? "  <-- Needs attention" : ""));
 
         System.out.println("\nTasks by Status:");
         for (Map.Entry<TaskStatus, Integer> entry : summary.getTaskCountByStatus().entrySet()) {
@@ -364,7 +353,7 @@ public class Main {
 
         System.out.println("\nTasks by Employee:");
         if (summary.getTaskCountByEmployee().isEmpty()) {
-            System.out.println("  Koi employee nahi hai.");
+            System.out.println("  No employees found.");
         } else {
             for (Map.Entry<String, Integer> entry : summary.getTaskCountByEmployee().entrySet()) {
                 System.out.printf("  %-20s : %d task(s)%n", entry.getKey(), entry.getValue());
@@ -377,7 +366,7 @@ public class Main {
         System.out.println();
         System.out.println("[DATABASE ERROR] " + exception.getMessage());
         if (exception.getTroubleshootingTip() != null && !exception.getTroubleshootingTip().isEmpty()) {
-            System.out.println("[Pehle Ye Check Karo] " + exception.getTroubleshootingTip());
+            System.out.println("[What to check first] " + exception.getTroubleshootingTip());
         }
     }
 }

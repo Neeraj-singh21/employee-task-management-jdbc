@@ -1,14 +1,12 @@
 <!-- Author: Neeraj Singh -->
 # docker-compose.yml
 
-Har beginner ko local MySQL install karne me aawaz aati hai — kabhi port clash hota hai, kabhi password bhool jaate ho. Ye file usi jhanjhat ka shortcut hai.
+Optional shortcut if you do not want to install MySQL 8 directly on your machine:
 
 ```bash
 docker compose up -d
 ```
 
-Bas itna chalao, aur container apne aap `task_manager_db` bana kar `sql/schema.sql` aur `sql/seed.sql` chala deta hai (`01-` aur `02-` naam isliye diya hai kyunki MySQL init folder alphabetical order me chalta hai).
+It spins up `mysql:8.0` on port `3306`, creates `task_manager_db` with `task_user` / `task_password_123`, and runs `sql/schema.sql` then `sql/seed.sql` automatically (`01-` and `02-` prefixes control execution order).
 
-**Chhota sa catch:** init scripts *sirf pehli baar* chalti hain jab volume khaali hota hai. Agar schema badal kar dobara fresh start karna ho, to `docker compose down -v` chalana padega (dhyan rahe, `-v` purana data uda deta hai).
-
-Agar aap pehle se local MySQL use karte ho to is file ko skip kar sakte ho.
+One gotcha: Docker's init scripts only run when the volume is empty. To wipe everything and start fresh after editing the schema, run `docker compose down -v` and then `docker compose up -d`. If you already run MySQL locally, you can ignore this file.

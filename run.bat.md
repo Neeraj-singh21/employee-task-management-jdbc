@@ -1,6 +1,6 @@
 <!-- Author: Neeraj Singh -->
 # run.bat
 
-Windows par har baar `mvn clean package` aur phir `java -jar target\...` type karne se achha hai bas `.\run.bat` chala lo.
+Convenience launcher for Windows so you do not have to type the Maven and `java -jar` commands every time.
 
-Pehle ye check karta hai ki `database.properties` bani hai ya nahi (nahi bani to seedha copy command bata kar ruk jata hai), phir build karta hai aur shaded JAR launch karta hai. `-DskipTests` isliye lagaya hai taaki app jaldi start ho — tests chalane ke liye alag se `mvn test` use karo.
+It checks for `database.properties` first, runs `mvn -q clean package -DskipTests`, and launches the shaded JAR. Tests are skipped here purely for faster startup — run `mvn test` when you want to execute the suite.

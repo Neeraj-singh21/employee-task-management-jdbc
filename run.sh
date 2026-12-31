@@ -1,24 +1,23 @@
 #!/usr/bin/env bash
 # Author: Neeraj Singh
-# Project 2: Employee Task Management System (JDBC + MySQL 8)
-# Linux / macOS / Git Bash run script: Maven se build karke executable JAR chalata hai.
+# Builds and runs the shaded JAR on Linux / macOS / Git Bash.
 
 set -e
 
 echo "============================================================"
-echo "  Employee Task Management System - Project 2 (JDBC + MySQL)"
+echo "  Employee Task Management System (Plain JDBC + MySQL 8)"
 echo "  Author: Neeraj Singh"
 echo "============================================================"
 
 if [ ! -f "database.properties" ]; then
-    echo "[ERROR] database.properties file nahi mili!"
-    echo "Pehle run karo: cp database.properties.example database.properties"
-    echo "Phir usme apna MySQL username aur password bharo."
+    echo "[ERROR] database.properties not found."
+    echo "Copy the template first: cp database.properties.example database.properties"
+    echo "Then fill in your MySQL username and password."
     exit 1
 fi
 
-echo "[1/2] Maven se project compile aur package kar rahe hain..."
+echo "[1/2] Building with Maven..."
 mvn -q clean package -DskipTests
 
-echo "[2/2] Application start kar rahe hain..."
+echo "[2/2] Starting application..."
 java -jar target/employee-task-management-jdbc-2.0.0.jar

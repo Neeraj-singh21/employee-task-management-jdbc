@@ -1,5 +1,4 @@
 // Author: Neeraj Singh
-// Project 2: Employee Task Management System (JDBC + MySQL 8)
 
 package com.neeraj.taskmanager.repository;
 
@@ -28,16 +27,12 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * JdbcTaskRepository - TaskRepository interface ka asli JDBC + MySQL implementation.
- *
- * Khas baatein:
- * 1. Task ki list me employee ka naam SQL INNER JOIN se aata hai.
- * 2. Search/Filter SQL WHERE + LIKE + dynamic safe PreparedStatement parameters se hota hai.
- * 3. Dashboard ke saare numbers SQL COUNT aur GROUP BY queries se aate hain (Java loop se nahi).
+ * Plain JDBC implementation of TaskRepository.
+ * Uses INNER JOIN for owner names, parameterized dynamic WHERE clauses for
+ * filtering, and SQL COUNT / GROUP BY / LEFT JOIN queries for the dashboard.
  */
 public class JdbcTaskRepository implements TaskRepository {
 
-    // Base SELECT query: tasks aur employees ko JOIN karke employee ka naam saath me laati hai.
     private static final String BASE_SELECT_WITH_JOIN_SQL =
             "SELECT t.id, t.title, t.description, t.employee_id, e.name AS employee_name, " +
             "t.priority, t.status, t.due_date, t.created_at " +
@@ -67,7 +62,6 @@ public class JdbcTaskRepository implements TaskRepository {
     private static final String COUNT_BY_EMPLOYEE_SQL =
             "SELECT COUNT(*) AS task_count FROM tasks WHERE employee_id = ?";
 
-    // Dashboard SQL Queries (saari ginti database karega!)
     private static final String COUNT_EMPLOYEES_SQL =
             "SELECT COUNT(*) AS total FROM employees";
 
@@ -83,6 +77,7 @@ public class JdbcTaskRepository implements TaskRepository {
     private static final String COUNT_BY_PRIORITY_SQL =
             "SELECT priority, COUNT(*) AS total FROM tasks GROUP BY priority";
 
+    // LEFT JOIN keeps employees with 0 tasks visible; COUNT(t.id) counts non-null task rows only
     private static final String COUNT_BY_EMPLOYEE_GROUP_SQL =
             "SELECT e.name AS employee_name, COUNT(t.id) AS total " +
             "FROM employees e " +
@@ -111,8 +106,8 @@ public class JdbcTaskRepository implements TaskRepository {
             int affectedRows = statement.executeUpdate();
             if (affectedRows == 0) {
                 throw new DatabaseException(
-                        "Task save nahi ho paya.",
-                        "Database ne 0 rows insert ki. Schema aur foreign key check karo."
+                        "Task could not be saved.",
+                        "The database inserted 0 rows. Check table schema and foreign key constraints."
                 );
             }
 
@@ -122,11 +117,11 @@ public class JdbcTaskRepository implements TaskRepository {
                 }
             }
 
-            // JOIN ke saath wapas padhte hain taaki employeeName aur createdAt dono mil jayein.
+            // Re-fetch with JOIN so employeeName and createdAt are populated
             return findById(task.getId()).orElse(task);
 
         } catch (SQLException exception) {
-            throw DatabaseErrorTranslator.translate("Task save karna", exception);
+            throw DatabaseErrorTranslator.translate("Saving task", exception);
         }
     }
 
@@ -145,7 +140,7 @@ public class JdbcTaskRepository implements TaskRepository {
             }
 
         } catch (SQLException exception) {
-            throw DatabaseErrorTranslator.translate("Task ID se dhoondhna", exception);
+            throw DatabaseErrorTranslator.translate("Finding task by ID", exception);
         }
     }
 
@@ -163,15 +158,13 @@ public class JdbcTaskRepository implements TaskRepository {
             return tasks;
 
         } catch (SQLException exception) {
-            throw DatabaseErrorTranslator.translate("Saare tasks laana", exception);
+            throw DatabaseErrorTranslator.translate("Listing tasks", exception);
         }
     }
 
     /**
-     * Safe dynamic SQL filter:
-     * SQL string me SIRF fixed condition fragments (aur '?' placeholders) jodte hain.
-     * User ki value kabhi bhi SQL string me directly nahi jodi jati - wo parameters list se
-     * PreparedStatement.setObject(...) me jaati hai. Isliye SQL injection impossible hai!
+     * Appends only fixed SQL fragments with '?' placeholders; user values are
+     * collected separately and bound via PreparedStatement.setObject().
      */
     @Override
     public List<TaskItem> searchAndFilter(String keyword, TaskStatus status, Priority priority, Integer employeeId) {
@@ -222,7 +215,7 @@ public class JdbcTaskRepository implements TaskRepository {
             return tasks;
 
         } catch (SQLException exception) {
-            throw DatabaseErrorTranslator.translate("Tasks search/filter karna", exception);
+            throw DatabaseErrorTranslator.translate("Searching/filtering tasks", exception);
         }
     }
 
@@ -239,11 +232,10 @@ public class JdbcTaskRepository implements TaskRepository {
             statement.setDate(6, Date.valueOf(task.getDueDate()));
             statement.setInt(7, task.getId());
 
-            int affectedRows = statement.executeUpdate();
-            return affectedRows > 0;
+            return statement.executeUpdate() > 0;
 
         } catch (SQLException exception) {
-            throw DatabaseErrorTranslator.translate("Task update karna", exception);
+            throw DatabaseErrorTranslator.translate("Updating task", exception);
         }
     }
 
@@ -255,11 +247,10 @@ public class JdbcTaskRepository implements TaskRepository {
             statement.setString(1, newStatus.name());
             statement.setInt(2, taskId);
 
-            int affectedRows = statement.executeUpdate();
-            return affectedRows > 0;
+            return statement.executeUpdate() > 0;
 
         } catch (SQLException exception) {
-            throw DatabaseErrorTranslator.translate("Task status update karna", exception);
+            throw DatabaseErrorTranslator.translate("Updating task status", exception);
         }
     }
 
@@ -269,11 +260,10 @@ public class JdbcTaskRepository implements TaskRepository {
              PreparedStatement statement = connection.prepareStatement(DELETE_SQL)) {
 
             statement.setInt(1, taskId);
-            int affectedRows = statement.executeUpdate();
-            return affectedRows > 0;
+            return statement.executeUpdate() > 0;
 
         } catch (SQLException exception) {
-            throw DatabaseErrorTranslator.translate("Task delete karna", exception);
+            throw DatabaseErrorTranslator.translate("Deleting task", exception);
         }
     }
 
@@ -292,13 +282,13 @@ public class JdbcTaskRepository implements TaskRepository {
             }
 
         } catch (SQLException exception) {
-            throw DatabaseErrorTranslator.translate("Employee ke tasks count karna", exception);
+            throw DatabaseErrorTranslator.translate("Counting tasks for employee", exception);
         }
     }
 
     /**
-     * Dashboard ke saare numbers SQL COUNT aur GROUP BY se nikalta hai.
-     * Ek hi connection open karke saari chhoti summary queries chalate hain taaki fast rahe.
+     * Reuses one connection for all dashboard aggregate queries.
+     * Pre-fills every enum key with 0 so empty groups still display cleanly.
      */
     @Override
     public DashboardSummary getDashboardSummary() {
@@ -307,7 +297,6 @@ public class JdbcTaskRepository implements TaskRepository {
             int totalTasks = querySingleInt(connection, COUNT_TASKS_SQL);
             int overdueTasks = querySingleInt(connection, COUNT_OVERDUE_TASKS_SQL);
 
-            // Har status ke liye default 0 rakhte hain taaki agar koi status empty ho to bhi 0 dikhe.
             Map<TaskStatus, Integer> countByStatus = new EnumMap<>(TaskStatus.class);
             for (TaskStatus status : TaskStatus.values()) {
                 countByStatus.put(status, 0);
@@ -320,7 +309,6 @@ public class JdbcTaskRepository implements TaskRepository {
                 }
             }
 
-            // Har priority ke liye default 0
             Map<Priority, Integer> countByPriority = new EnumMap<>(Priority.class);
             for (Priority priority : Priority.values()) {
                 countByPriority.put(priority, 0);
@@ -333,7 +321,6 @@ public class JdbcTaskRepository implements TaskRepository {
                 }
             }
 
-            // LEFT JOIN isliye taaki jis employee ke 0 task hain wo bhi dashboard me dikhe!
             Map<String, Integer> countByEmployee = new LinkedHashMap<>();
             try (PreparedStatement statement = connection.prepareStatement(COUNT_BY_EMPLOYEE_GROUP_SQL);
                  ResultSet resultSet = statement.executeQuery()) {
@@ -352,7 +339,7 @@ public class JdbcTaskRepository implements TaskRepository {
             );
 
         } catch (SQLException exception) {
-            throw DatabaseErrorTranslator.translate("Dashboard summary banana", exception);
+            throw DatabaseErrorTranslator.translate("Loading dashboard summary", exception);
         }
     }
 

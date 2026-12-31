@@ -1,12 +1,12 @@
 <!-- Author: Neeraj Singh -->
 # sql/schema.sql
 
-Yahan apne dono tables (`employees` aur `tasks`) ka structure rakha hai.
+Defines the `employees` and `tasks` tables, constraints, and indexes.
 
-Dhyan dene wali baatein:
-- `DROP TABLE IF EXISTS tasks;` pehle likha hai, `employees` baad me — kyunki `tasks` me foreign key hai. Ulta likhte to MySQL error deta.
-- `email` par `UNIQUE` aur `employee_id` par `FOREIGN KEY ... ON DELETE RESTRICT` lagaya hai. Java service bhi ye rules check karti hai, par database par constraint hona zaroori hai warna koi direct SQL chala kar galat data daal sakta hai.
-- `priority` aur `status` ke liye MySQL ke `ENUM` ki jagah `VARCHAR(20)` + `CHECK` rakha hai. Reason simple hai: H2 tests aur MySQL dono me exactly same script chal jati hai, aur future me nayi value add karna bhi aasan hai.
-- Neeche 4 indexes dale hain (`employee_id`, `status`, `priority`, `due_date`) kyunki filter aur dashboard queries inhi columns par lagti hain.
+A few deliberate choices:
+- `DROP TABLE IF EXISTS tasks;` runs before `employees` because `tasks` owns the foreign key.
+- `email` has `UNIQUE` and `tasks.employee_id` uses `FOREIGN KEY ... ON DELETE RESTRICT`, backing up the Java validation rules directly in the database.
+- `priority` and `status` use `VARCHAR(20)` + `CHECK` instead of MySQL's `ENUM` so the exact same script runs on both MySQL 8 and H2 tests.
+- Indexes on `employee_id`, `status`, `priority`, and `due_date` cover the joins, filters, and overdue dashboard queries.
 
-Note: is file me `CREATE DATABASE` nahi likha hai taaki ye Docker aur H2 dono me direct chal sake. Local MySQL par chalane se pehle `USE task_manager_db;` zaroor kar lena.
+`CREATE DATABASE` is intentionally left out so the script works cleanly in Docker init and H2 tests. On local MySQL, run `USE task_manager_db;` first.

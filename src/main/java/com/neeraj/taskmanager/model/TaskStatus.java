@@ -1,10 +1,9 @@
 // Author: Neeraj Singh
-// Project 2: Employee Task Management System (JDBC + MySQL 8)
 
 package com.neeraj.taskmanager.model;
 
 /**
- * Task ki current sthiti (status) dikhane wala enum.
+ * Allowed task states. Matches the CHECK constraint in sql/schema.sql.
  */
 public enum TaskStatus {
     TODO,

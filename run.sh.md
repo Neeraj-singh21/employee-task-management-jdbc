@@ -1,6 +1,6 @@
 <!-- Author: Neeraj Singh -->
 # run.sh
 
-`run.bat` ka Linux / macOS / Git Bash version. `chmod +x run.sh && ./run.sh` se chalta hai.
+Linux / macOS / Git Bash counterpart to `run.bat`. Run `chmod +x run.sh && ./run.sh`.
 
-Upar `set -e` rakha hai — matlab build fail hua to aage `java -jar` chalane ki koshish nahi karega, wahin ruk jayega.
+`set -e` ensures the script stops right away if `database.properties` is missing or Maven fails, rather than trying to launch an outdated JAR.

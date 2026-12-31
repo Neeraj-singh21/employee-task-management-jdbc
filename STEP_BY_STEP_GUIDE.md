@@ -1,13 +1,13 @@
 <!-- Author: Neeraj Singh -->
-# Step-by-Step Guide (Clone se Local Run tak)
+# Step-by-Step Guide (Clone to Local Run)
 
-Agar aapne ye project GitHub se clone kiya hai aur pehli baar chala rahe ho, to bas neeche ke steps line se follow kar lo. Local MySQL ho ya Docker — dono tarike diye hain.
+If you just cloned this repo and want to run it locally without guesswork, follow these steps in order. Works with either a local MySQL 8 server or Docker Desktop.
 
 ---
 
-## Step 0: Pehle Kya Installed Hona Chahiye?
+## 1. Check Prerequisites
 
-Terminal / PowerShell me ye commands chala kar check karo:
+Run these in your terminal or PowerShell:
 
 ```powershell
 java -version
@@ -15,43 +15,35 @@ mvn -version
 git --version
 ```
 
-- **Java:** JDK 17 ya 21 (ya usse naya, jaise JDK 23 — `pom.xml` target `21` hai).
-- **Maven:** Apache Maven 3.8+ (`mvn -version` dikhna chahiye).
-- **Database (dono me se koi EK kaafi hai):**
-  - **Option A:** Local **MySQL 8** installed ho *(jaise MySQL Server / MySQL Workbench)*, **ya**
-  - **Option B:** **Docker Desktop** installed aur chalu ho *(MySQL install nahi karna padega)*.
+- **Java:** JDK 17 or 21+ (`pom.xml` targets `21`; change it to `17` if needed).
+- **Maven:** Apache Maven 3.8+.
+- **Database (pick one):**
+  - Local **MySQL 8** server, or
+  - **Docker Desktop** running (no local MySQL install required).
 
 ---
 
-## Step 1: Project Ko GitHub Se Clone Karo
-
-*(Apne GitHub repo ka URL `<YOUR_REPO_URL>` ki jagah daalo)*
+## 2. Clone the Repository
 
 ```powershell
-git clone <YOUR_REPO_URL>
-cd <repo-folder-name>
+git clone https://github.com/Neeraj-singh21/employee-task-management-jdbc.git
+cd employee-task-management-jdbc
 ```
 
-Check karo ki folder me ye main files dikh rahi hain:
-- `pom.xml`
-- `database.properties.example`
-- `sql/schema.sql` aur `sql/seed.sql`
-- `docker-compose.yml`
-- `run.bat` aur `run.sh`
-- `MASTERCLASS.md`, `README.md`, `STEP_BY_STEP_GUIDE.md`
+Verify you see `pom.xml`, `database.properties.example`, `sql/schema.sql`, `sql/seed.sql`, `docker-compose.yml`, `run.bat`, and `run.sh`.
 
 ---
 
-## Step 2: `database.properties` File Banao (Sabse Zaroori!)
+## 3. Create `database.properties`
 
-GitHub par security ke liye real `database.properties` upload **nahi** hoti (wo `.gitignore` me hai). Isliye pehle example file ko copy karo:
+The real `database.properties` file is in `.gitignore` so credentials never get pushed to GitHub. Copy the example file first:
 
-**Windows (CMD):**
+**Windows CMD:**
 ```cmd
 copy database.properties.example database.properties
 ```
 
-**Windows (PowerShell):**
+**Windows PowerShell:**
 ```powershell
 Copy-Item database.properties.example database.properties
 ```
@@ -63,52 +55,50 @@ cp database.properties.example database.properties
 
 ---
 
-## Step 3: Apna MySQL Ready Karo (Sirf Ek Option Chuno!)
+## 4. Set Up MySQL (Choose Option A or B)
 
-### Option A: Local MySQL 8 Use Kar Rahe Ho To
+### Option A: Local MySQL 8
 
-1. **MySQL Server start karo** (Services / MySQL Workbench / XAMPP Control Panel).
-2. **Database aur (optional) dedicated user banao** — MySQL Workbench ya MySQL terminal me chalao:
+1. Start your local MySQL 8 server (Services, MySQL Workbench, or XAMPP).
+2. Create the database (and optionally a dedicated user) in MySQL Workbench or the MySQL CLI:
    ```sql
    CREATE DATABASE task_manager_db;
    CREATE USER 'task_user'@'localhost' IDENTIFIED BY 'task_password_123';
    GRANT ALL PRIVILEGES ON task_manager_db.* TO 'task_user'@'localhost';
    FLUSH PRIVILEGES;
    ```
-   *(Agar aap `root` user hi use karna chahte ho, to bas `CREATE DATABASE task_manager_db;` chalana kaafi hai.)*
-3. **Tables (`schema.sql`) aur demo data (`seed.sql`) load karo:**
-   - **Terminal se:**
-     ```powershell
+   *(If you prefer using `root`, just run `CREATE DATABASE task_manager_db;`.)*
+3. Load `sql/schema.sql` first, then `sql/seed.sql`:
+   - **From CMD / Bash:**
+     ```bash
      mysql -u task_user -p task_manager_db < sql/schema.sql
      mysql -u task_user -p task_manager_db < sql/seed.sql
      ```
-     *(Windows PowerShell me `<` kaam na kare to CMD use karo, ya ye likho:)*
+   - **From Windows PowerShell** (`<` redirection is not supported in PowerShell 5.1):
      ```cmd
      cmd /c "mysql -u task_user -p task_manager_db < sql\schema.sql"
      cmd /c "mysql -u task_user -p task_manager_db < sql\seed.sql"
      ```
-   - **MySQL Workbench se:**  
-     `task_manager_db` select karo → `File` → `Open SQL Script...` → pehle `sql/schema.sql` chalao (⚡ icon), phir `sql/seed.sql` chalao!
-4. **`database.properties` kholo aur apni values bharo:**
+   - **From MySQL Workbench:** select `task_manager_db`, open `sql/schema.sql` and run it, then open `sql/seed.sql` and run it.
+4. Edit `database.properties` with your actual host, port (default `3306`), username, and password:
    ```properties
    db.url=jdbc:mysql://localhost:3306/task_manager_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Kolkata
    db.username=root
-   db.password=APNA_ASLI_PASSWORD
+   db.password=YOUR_LOCAL_PASSWORD
    ```
-   *(Note: agar dedicated user banaya ho to `db.username=task_user` aur `db.password=task_password_123` rakho. Agar MySQL port `3306` nahi hai — jaise `3307` — to URL me port badal dena.)*
 
-### Option B: Docker Compose Use Kar Rahe Ho To
+### Option B: Docker Compose
 
-1. Docker Desktop start karo, phir project folder me chalao:
-   ```powershell
+1. Start Docker Desktop, then run:
+   ```bash
    docker compose up -d
    ```
-2. 10–20 second wait karke status check karo:
-   ```powershell
+2. Wait 10–20 seconds and verify the container is healthy:
+   ```bash
    docker compose ps
    ```
-   *(Pehli baar start hone par `sql/schema.sql` aur `sql/seed.sql` apne aap chal jaate hain!)*
-3. **`database.properties` me ye exact values bharo:**
+   *(Docker runs `sql/schema.sql` and `sql/seed.sql` automatically on first startup.)*
+3. Put these matching values in `database.properties`:
    ```properties
    db.url=jdbc:mysql://localhost:3306/task_manager_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Kolkata
    db.username=task_user
@@ -117,15 +107,15 @@ cp database.properties.example database.properties
 
 ---
 
-## Step 4: Automated Tests Chalao (Optional Par Recommended!)
+## 5. Run the Automated Tests (Optional)
 
-MySQL start kiye bina bhi saare **21 JUnit 5 tests** chal jaate hain (ye H2 in-memory DB use karte hain):
+Tests use an H2 in-memory database in MySQL mode, so they run without starting MySQL:
 
-```powershell
+```bash
 mvn test
 ```
 
-Expected output:
+Expected result:
 ```text
 Tests run: 21, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
@@ -133,7 +123,7 @@ BUILD SUCCESS
 
 ---
 
-## Step 5: Program Build Aur Run Karo!
+## 6. Build and Launch the App
 
 **Windows:**
 ```powershell
@@ -146,65 +136,36 @@ chmod +x run.sh
 ./run.sh
 ```
 
-*(Ya manually Maven se:)*
-```powershell
+Or run the commands manually:
+```bash
 mvn clean package -DskipTests
 java -jar target/employee-task-management-jdbc-2.0.0.jar
 ```
 
-Agar sab sahi hai to console par ye dikhega:
-```text
-Connection safal raha! URL: jdbc:mysql://localhost:3306/task_manager_db...
------------------------ MAIN MENU -----------------------
-```
+When everything is wired correctly, you will see `Connected to: jdbc:mysql://...` followed by the 12-option menu.
 
 ---
 
-## Step 6: Jaldi Check Karne Ka Demo Flow (App Sahi Chal Rahi Hai?)
+## 7. Quick Smoke-Check Flow
 
-1. **Option 12 (Dashboard)** dabao → `Total Employees: 3`, `Total Tasks: 5`, `Overdue Tasks: 1` dikhna chahiye.
-2. **Option 7 (Saare Tasks)** dabao → har task ke saath employee ka asli naam (SQL `INNER JOIN`) aur ek `[OVERDUE]` tag dikhega.
-3. **Option 1 (Employee Add)** me kisi purane email (jaise `aarav.sharma@company.com`) se try karo → rule rok dega!
-4. **Option 6 (Task Add)** me pichhli tareekh (past due date) ya galat Employee ID try karo → rule rok dega!
-5. **Option 5 (Employee Delete)** me kisi aise employee ko chuno jiske paas tasks hain → direct delete block hoga aur **Transaction (transfer + delete)** option dikhega!
-6. **Option 0** dabao → cleanly exit!
+1. Choose **Option 12 (Dashboard)** — expect `Total Employees: 3`, `Total Tasks: 5`, `Overdue Tasks: 1`.
+2. Choose **Option 7 (View all tasks)** — confirm owner names appear via SQL `INNER JOIN` and one task shows `[OVERDUE]`.
+3. Try adding an employee with `aarav.sharma@company.com` (**Option 1**) — blocked by the unique email rule.
+4. Try adding a task with a past due date or invalid employee ID (**Option 6**) — blocked with a clear message.
+5. Try deleting an employee who still owns tasks (**Option 5**) — direct delete is blocked and the app offers a single-transaction reassign-and-delete option.
+6. Choose **Option 0** to exit cleanly.
 
 ---
 
-## Step 7: Agar Koi Error Aaye To Pehle Ye Dekho
+## 8. Common Issues
 
-| Error Message | Pehla Check |
+| Error | What to check first |
 |---|---|
-| `database.properties file nahi mili!` | Step 2 run karke `database.properties.example` copy karo. |
-| `Database server se connection nahi ban paya` | MySQL start hai ya nahi? Port `3306` sahi hai? (`docker compose ps` ya Windows Services dekho.) |
-| `Database username ya password galat hai` | `database.properties` ka username/password check karo. |
-| `Database nahi mila` | `CREATE DATABASE task_manager_db;` chalao aur `db.url` me naam verify karo. |
-| `Zaroori table database me nahi mila` | `sql/schema.sql` chalao (Docker me: `docker compose down -v` phir `docker compose up -d`). |
-| `mvn` command not found | Maven install karke `PATH` me add karo aur naya terminal kholo. |
+| `database.properties not found` | Copy `database.properties.example` to `database.properties`. |
+| `could not connect to the database server` | Verify MySQL is running (`docker compose ps` or local service) and port `3306` matches your URL. |
+| `invalid database username or password` | Recheck `db.username` and `db.password` in `database.properties`. |
+| `database not found` | Create `task_manager_db` and double-check the name in `db.url`. |
+| `required table is missing` | Run `sql/schema.sql`. On Docker: `docker compose down -v` then `docker compose up -d`. |
+| `mvn` is not recognized | Install Maven, add its `bin` folder to `PATH`, and open a new terminal. |
 
-Zyada detail ke liye [MASTERCLASS.md](MASTERCLASS.md) ka **Chapter 9** padho.
-
----
-
-## Bonus: Is Project Ko Apne GitHub Par Safely Upload Kaise Karein?
-
-Pehle check karo ki real `database.properties` aur `target/` upload **nahi** ho rahe:
-
-```powershell
-git init
-git status
-```
-
-> **Dhyan do:** `git status` ki list me `database.properties` aur `target/` **nahi** dikhne chahiye (kyunki wo `.gitignore` me hain). Sirf `database.properties.example` dikhna chahiye!
-
-Phir commit aur push karo:
-
-```powershell
-git add .
-git commit -m "Project 2: Employee Task Management System (Plain JDBC + MySQL 8)"
-git branch -M main
-git remote add origin https://github.com/<USERNAME>/<REPO_NAME>.git
-git push -u origin main
-```
-
-Ab koi bhi tumhara repo clone karke isi `STEP_BY_STEP_GUIDE.md` ko follow karega aur bina password leak ya extra setup jhanjhat ke local par chala lega!
+See [MASTERCLASS.md](MASTERCLASS.md) Chapter 9 for a deeper troubleshooting breakdown.

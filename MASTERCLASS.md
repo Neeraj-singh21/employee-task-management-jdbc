@@ -1,175 +1,162 @@
 <!-- Author: Neeraj Singh -->
-# Employee Task Management System — Project 2 Masterclass (Plain JDBC + MySQL 8)
+# Employee Task Management System — JDBC & MySQL 8 Masterclass
 
-Project 1 me humne console app banaya tha text file ke saath. Ab usi project ko aage badha kar asli MySQL 8 database lagaya hai — bina Spring, bina Hibernate/JPA.
+These notes walk through every piece of the codebase — why the architecture looks the way it does, how plain JDBC talks to MySQL 8, what each SQL query actually returns, and where to look first when something breaks.
 
-Ye notes aaram se, code side me khol kar padhna. Chapter 1 se 12 tak har concept Hinglish me likha hai, sidhi bhasha me.
+Keep the source files open side by side as you read through the chapters.
 
 ---
 
-## Chapter 1: Project 1 se Project 2 tak — Kya Badla aur Kyun Badla?
+## Chapter 1: Why Use a Real Database Instead of Files?
 
-Project 1 me humara program ek text file (`FileStorage`) aur memory (`InMemory*Repository`) use karta tha. Chhote demo ke liye wo badhiya tha, lekin asli company apps text file par nahi chal sakti!
+Flat text files work fine for quick prototypes, but they fall apart quickly once real requirements show up:
 
-| Problem (Project 1 - Text File) | Solution (Project 2 - MySQL Database) |
+| Flat File / In-Memory Storage | MySQL 8 Database |
 |---|---|
-| Poori file har baar read/write karni padti hai | Database sirf zaroori 1 row ya filtered rows laata hai |
-| Do log ek saath save karein to data overwrite ho sakta hai | MySQL safe concurrent access aur locks deta hai |
-| Search/filter Java loop me karna padta hai | SQL `WHERE`, `LIKE`, aur indexes millisecond me dhoondhte hain |
-| Galat `employee_id` ya duplicate email sirf Java rok sakta tha | Database bhi `FOREIGN KEY`, `UNIQUE`, aur `CHECK` se rokta hai |
-| Beech me program crash ho to aadha kaam save ho sakta tha | Transactions (`COMMIT` / `ROLLBACK`) poora kaam ya to 100% karte hain ya 0% |
+| Reads and rewrites the whole file on updates | Reads or updates only the matching rows |
+| Concurrent writes can overwrite each other | Transactions and row locks keep writes consistent |
+| Searching requires loading everything and looping in Java | SQL `WHERE`, `LIKE`, and indexes filter at the DB engine |
+| Uniqueness and references depend purely on Java code | `UNIQUE`, `FOREIGN KEY`, and `CHECK` guard data directly |
+| Mid-operation crashes can leave half-written data | `COMMIT` and `ROLLBACK` keep multi-step writes atomic |
 
-### Sabse Bada Lesson (Yaad Rakhna!)
-Project 2 me **humne `EmployeeService` aur `TaskService` ko haath tak nahi lagaya!** Kyun?
-
-Kyunki Project 1 me bhi humne **Interface** banaya tha:
+### Keeping Services Decoupled
+Look at `Main.java`:
 ```java
 EmployeeRepository employeeRepository = new JdbcEmployeeRepository(databaseConnection);
 TaskRepository taskRepository = new JdbcTaskRepository(databaseConnection);
 ```
-Dekho left side par **interface** hai (`EmployeeRepository`), aur right side par **implementation** (`JdbcEmployeeRepository`). Service layer ko sirf interface ke methods pata hain (`save`, `findById`, `findAll`, ...). Usse bilkul matlab nahi ki peeche data RAM me hai, file me hai, ya MySQL database me.
+The left side uses **interfaces**, the right side uses **JDBC classes**. Neither `EmployeeService` nor `TaskService` imports `java.sql.*` or references any `Jdbc*` class. If you ever swap storage layers (in-memory, plain JDBC, or an ORM), the business rules stay untouched.
 
-Isi ko asli duniya me **Loose Coupling** aur **Dependency Inversion** kehte hain. Project 3 (Spring Boot) me yahi kaam framework automatic karega, par foundation yahi hai!
-
-### Ek hi Rule 2 Jagah Kyun Lagaya? (Email Unique + Delete Protection)
-- **Service layer** me check: taaki user ko turant pyaara Hinglish message mile bina database tak bekar query bheje.
-- **Database layer** me constraint (`UNIQUE`, `FOREIGN KEY`): taaki agar kal ko koi doosra program, API, ya direct SQL script galat data daale, to bhi database khud data ko bachaye!
-
-Isko **Defense in Depth** (double suraksha) kehte hain.
+### Why Enforce Key Rules in Two Places?
+Both email uniqueness and employee-delete protection live in the service layer **and** in the database schema:
+- **Service check:** catches the mistake early and gives the user a clean message without wasting a bad write.
+- **Database constraint (`UNIQUE`, `FOREIGN KEY`):** acts as the final safety net if another tool, script, or concurrent request tries to insert bad data directly.
 
 ---
 
-## Chapter 2: Database Kya Hai? (Roz Ki Zindagi Ke Example Se)
+## Chapter 2: Relational Database Basics
 
-Socho tum ek office ka **attendance aur task register** sambhalte ho.
+Think of a database like an office filing cabinet:
 
-- **Database (`task_manager_db`)**: poori **almari** jisme saare registers rakhe hain.
-- **Table (`employees`, `tasks`)**: ek alag **register** (jaise Excel ki ek sheet).
-- **Column (`id`, `name`, `email`)**: register ke **heading** (har entry me kya likhna hai).
-- **Row (Record)**: register ki **ek line** (ek asli employee ya ek asli task).
-- **Primary Key (`id`)**: har employee ki unique **Employee Number / Roll Number**. Kabhi duplicate nahi, kabhi khaali (`NULL`) nahi. `AUTO_INCREMENT` ka matlab hai database khud 1, 2, 3... assign karta jayega.
-- **Foreign Key (`tasks.employee_id → employees.id`)**: socho task register me tum employee ka poora naam/email/phone baar-baar nahi likhte — sirf uska **Employee ID** likh dete ho. Foreign Key ye **pakka guarantee** deta hai ki jo ID tumne likhi hai, wo asli employee register me maujood hai!
+- **Database (`task_manager_db`)**: the cabinet holding related tables.
+- **Table (`employees`, `tasks`)**: a single sheet or register inside it.
+- **Column (`id`, `name`, `email`)**: the named field every row shares.
+- **Row (record)**: one employee or one task.
+- **Primary Key (`id`)**: unique identifier for each row; never null, never duplicated. `AUTO_INCREMENT` lets MySQL assign `1, 2, 3...`.
+- **Foreign Key (`tasks.employee_id -> employees.id`)**: instead of copying the employee's name, email, and department into every task row, you store just `employee_id`. The foreign key guarantees that ID actually exists in `employees`.
 
-### `employees` Table me Kya Hai?
-- `id`: `INT AUTO_INCREMENT PRIMARY KEY` (tez, chhota, unique number)
-- `name`: `VARCHAR(100) NOT NULL`
-- `email`: `VARCHAR(150) NOT NULL UNIQUE` (duplicate email database khud rokega)
-- `department`: `VARCHAR(80) NOT NULL`
-- `role`: `VARCHAR(80) NOT NULL`
-- `created_at`: `TIMESTAMP DEFAULT CURRENT_TIMESTAMP` (kab bana, DB khud bharega)
+### `employees` Table
+- `id` — `INT AUTO_INCREMENT PRIMARY KEY`
+- `name` — `VARCHAR(100) NOT NULL`
+- `email` — `VARCHAR(150) NOT NULL UNIQUE`
+- `department` — `VARCHAR(80) NOT NULL`
+- `role` — `VARCHAR(80) NOT NULL`
+- `created_at` — `TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP`
 
-### `tasks` Table me Kya Hai?
-- `id`: `INT AUTO_INCREMENT PRIMARY KEY`
-- `title`: `VARCHAR(150) NOT NULL`
-- `description`: `VARCHAR(500) NOT NULL`
-- `employee_id`: `INT NOT NULL` (`FOREIGN KEY → employees.id ON DELETE RESTRICT`)
-- `priority`: `VARCHAR(20) NOT NULL` (`CHECK` sirf `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`)
-- `status`: `VARCHAR(20) NOT NULL` (`CHECK` sirf `TODO`, `IN_PROGRESS`, `DONE`)
-- `due_date`: `DATE NOT NULL` (sirf tareekh, time nahi)
-- `created_at`: `TIMESTAMP DEFAULT CURRENT_TIMESTAMP`
+### `tasks` Table
+- `id` — `INT AUTO_INCREMENT PRIMARY KEY`
+- `title` — `VARCHAR(150) NOT NULL`
+- `description` — `VARCHAR(500) NOT NULL`
+- `employee_id` — `INT NOT NULL` (`FOREIGN KEY -> employees.id ON DELETE RESTRICT`)
+- `priority` — `VARCHAR(20) NOT NULL` (`CHECK` limits values to `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`)
+- `status` — `VARCHAR(20) NOT NULL` (`CHECK` limits values to `TODO`, `IN_PROGRESS`, `DONE`)
+- `due_date` — `DATE NOT NULL`
+- `created_at` — `TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP`
 
 ---
 
-## Chapter 3: JDBC Kya Hai? (Java aur Database Ki Baat Kaise Hoti Hai?)
+## Chapter 3: How JDBC Works
 
-**JDBC = Java Database Connectivity.**  
-Java ek language hai aur MySQL ek alag software hai. Dono alag bhasha bolte hain. Unke beech **translator** ka kaam karta hai **JDBC Driver** (`mysql-connector-j`).
+JDBC (Java Database Connectivity) is Java's standard API for talking to relational databases. Since Java and MySQL speak different wire protocols, the **MySQL JDBC driver** (`mysql-connector-j`) sits in between and translates.
 
 ```mermaid
 flowchart LR
     A["Java App (Main / Service / Repo)"] --> B["JDBC API (java.sql.*)"]
-    B --> C["MySQL JDBC Driver (mysql-connector-j)"]
-    C --> D["MySQL 8 Database Server (port 3306)"]
+    B --> C["MySQL Driver (mysql-connector-j)"]
+    C --> D["MySQL 8 Server (port 3306)"]
     D --> C
     C --> B
     B --> A
 ```
 
-JDBC ke **4 main hero**:
-1. **Driver (`com.mysql.cj.jdbc.Driver`)**: Java ke commands ko MySQL ke protocol me translate karta hai.
-2. **Connection (`DriverManager.getConnection(...)`)**: Java aur MySQL ke beech **phone call**. Baat khatam hote hi phone kaatna (`close()`) zaroori hai — hum `try-with-resources` se apne aap kaat dete hain!
-3. **PreparedStatement**: MySQL ko bhejne wala **safe SQL form** jisme `?` placeholders hote hain.
-4. **ResultSet**: MySQL se wapas aayi hui **rows ki table**. `while (resultSet.next())` se hum ek-ek row padhte hain aur Java object (`Employee` / `TaskItem`) banate hain.
+Four core types you see across the repositories:
+1. **Driver (`com.mysql.cj.jdbc.Driver`)**: speaks the MySQL network protocol.
+2. **Connection (`DriverManager.getConnection(...)`)**: the open session with the database. Always close it with `try-with-resources`.
+3. **PreparedStatement**: a pre-parsed SQL template using `?` placeholders for parameters.
+4. **ResultSet**: rows returned by a `SELECT` query. Iterate with `while (resultSet.next())` and map each row into a Java object.
 
-> **Yaad rakhne ki trick:**
-> - `SELECT` query → `executeQuery()` → wapas `ResultSet` milta hai.
-> - `INSERT` / `UPDATE` / `DELETE` query → `executeUpdate()` → wapas `int` (kitni rows badli) milta hai.
+Quick rule of thumb:
+- `SELECT` uses `executeQuery()` and returns a `ResultSet`.
+- `INSERT`, `UPDATE`, `DELETE` use `executeUpdate()` and return an `int` row count.
 
 ---
 
-## Chapter 4: Ek Request Ka Poora Safar (Menu → DB → Wapas)
+## Chapter 4: Tracing One Request End to End
 
-Maan lo user ne Option **6 (Task Add karo)** dabaya aur details bhar di:
+Follow **Option 6 (Add task)** from the terminal down to MySQL and back:
 
 ```text
-[1] Main.java (handleAddTask)
-      User se Title, Description, Employee ID, Priority, Due Date leta hai.
+1. Main.handleAddTask()
+   Reads title, description, employeeId, priority, and dueDate via ConsoleInput.
       |
       v
-[2] TaskService.java (addTask)
-      Business rules check karta hai:
-      - Title / Description khaali to nahi?
-      - Due date aaj se peeche ki to nahi?
-      - employeeRepository.existsById(employeeId) -> asli employee hai?
-      - Default status = TODO set karta hai.
+2. TaskService.addTask()
+   Checks required fields, max lengths, non-past due date, and employee existence.
+   Sets initial status to TODO.
       |
       v
-[3] TaskRepository (Interface) ---> JdbcTaskRepository.java (save)
-      DatabaseConnection se Connection kholta hai (try-with-resources).
-      PreparedStatement me values bharta hai (1..6).
-      statement.executeUpdate() chalata hai.
+3. TaskRepository -> JdbcTaskRepository.save()
+   Opens a Connection in try-with-resources.
+   Binds parameters 1..6 on PreparedStatement (with RETURN_GENERATED_KEYS).
+   Calls executeUpdate().
       |
       v
-[4] MySQL 8 Server
-      Foreign key, NOT NULL, CHECK verify karta hai.
-      Row disk par save karta hai aur naya auto-increment ID (jaise 6) banata hai.
+4. MySQL 8 Server
+   Validates NOT NULL, CHECK, and FOREIGN KEY rules.
+   Writes the row and assigns the next auto-increment ID (say, 6).
       |
       v
-[5] JdbcTaskRepository.java
-      statement.getGeneratedKeys() se ID 6 nikalta hai.
-      findById(6) se INNER JOIN karke task + employeeName wapas laata hai.
-      try-with-resources sab close kar deta hai.
+5. JdbcTaskRepository.save()
+   Reads ID 6 from getGeneratedKeys().
+   Calls findById(6) with INNER JOIN so employeeName and createdAt come back.
+   Closes ResultSet, PreparedStatement, and Connection automatically.
       |
       v
-[6] Main.java
-      User ko print karta hai:
-      "[SUCCESS] Task save ho gaya! Database ne ID di hai: 6"
+6. Main.handleAddTask()
+   Prints: [OK] Task saved with generated ID: 6
 ```
 
-Dekha? Har layer ka ek saaf kaam hai. Koi khichdi nahi!
+---
+
+## Chapter 5: Role of Every Class
+
+| Class | Purpose | What breaks without it |
+|---|---|---|
+| `DatabaseConfig` | Reads URL, username, password from `database.properties` | Credentials end up hardcoded in source files |
+| `DatabaseConnection` | Driver check, `openConnection()`, `testConnection()`, `closeQuietly()` | `DriverManager` boilerplate spreads into every repo |
+| `DatabaseErrorTranslator` | Maps `SQLException` codes to readable messages and tips | Users see raw 40-line stack traces and numeric codes |
+| `ValidationException` | Signals invalid input or a broken business rule | Input mistakes get mixed up with DB failures |
+| `NotFoundException` | Signals a missing employee or task ID | Returning `null` risks `NullPointerException` |
+| `DatabaseException` | Unchecked wrapper carrying a troubleshooting tip | Checked `SQLException` leaks into the service layer |
+| `Priority` / `TaskStatus` | Enums for allowed values | String typos slip into queries and filters |
+| `Employee` / `TaskItem` | Plain row models (`TaskItem` also holds joined `employeeName`) | Raw `ResultSet` objects leak across layers |
+| `DashboardSummary` | Bundles all 6 dashboard stats into one object | Multiple awkward return values |
+| `EmployeeRepository` / `TaskRepository` | Storage interface contracts | Service layer becomes tightly coupled to JDBC |
+| `JdbcEmployeeRepository` | Employee SQL CRUD, `LIKE` search, reassign+delete transaction | No employee persistence |
+| `JdbcTaskRepository` | Task SQL CRUD, `INNER JOIN`, dynamic filter, dashboard queries | No task persistence |
+| `EmployeeService` / `TaskService` | All business rules and validation | Rules scatter across UI and SQL code |
+| `ConsoleInput` | Safe `nextLine()` input helper | `nextInt()` newline bugs and crashes on typos |
+| `Main` | Wires dependencies and runs the 12-option menu | No application entry point |
 
 ---
 
-## Chapter 5: Har Class Ka Explanation
+## Chapter 6: Every SQL Query Explained Line by Line
 
-| Class | Kyun hai? | Iska kaam kya hai? | Ye na ho to kya tootega? |
-|---|---|---|---|
-| `DatabaseConfig` | Passwords code se bahar rakhne ke liye | `database.properties` padhkar URL/user/pass deta hai | Password hardcode karna padega (badi security galti) |
-| `DatabaseConnection` | Connection ek hi jagah manage karne ke liye | Driver check, `openConnection()`, `testConnection()`, `closeQuietly()` | Har repo me `DriverManager` code repeat hoga |
-| `DatabaseErrorTranslator` | Friendly error handling | `SQLException` ko simple Hinglish + tip me badalta hai | Beginner ko darawne stack trace aur code numbers dikhenge |
-| `ValidationException` | Business rule error batane ke liye | Galat input/rule par throw hoti hai | Input aur DB errors alag nahi pehchane jayenge |
-| `NotFoundException` | Missing record batane ke liye | ID DB me na mile to throw hoti hai | NullPointerException ya confusing messages aayenge |
-| `DatabaseException` | App-level DB error wrapper | Hinglish message + `troubleshootingTip` rakhti hai | Main menu saaf database errors nahi dikha payega |
-| `Priority` / `TaskStatus` | Fixed valid values ke liye | Enum values (`LOW..CRITICAL`, `TODO..DONE`) | String typos (`"HGH"`, `"DON"`) se bug aa jayega |
-| `Employee` / `TaskItem` | Table row ko Java object banane ke liye | Plain model classes (`TaskItem` me JOIN wala `employeeName` bhi hai) | Raw `ResultSet` har jagah ghumana padega |
-| `DashboardSummary` | Dashboard data pack karne ke liye | SQL `COUNT`/`GROUP BY` numbers ek object me rakhta hai | Alag-alag 6 return values pass karni padengi |
-| `EmployeeRepository` / `TaskRepository` | Loose coupling ke liye | Sirf interface (contract), bina implementation details ke | Service layer JDBC se chipak jayegi |
-| `JdbcEmployeeRepository` | Employees ke liye JDBC SQL | CRUD, `LIKE` search, aur `deleteAndReassignTasks()` Transaction | Database me employees save/load nahi honge |
-| `JdbcTaskRepository` | Tasks ke liye JDBC SQL | CRUD, `INNER JOIN`, dynamic safe filter, Dashboard `COUNT`/`GROUP BY` | Database me tasks save/load nahi honge |
-| `EmployeeService` / `TaskService` | Business rules ka ghar | Validation, unique email, no past due date, delete protection | Rules UI aur SQL me bikhar jayenge |
-| `ConsoleInput` | Safe terminal input | `nextLine()` se parse karke crash hone se bachata hai | Ek galat letter type karne par app crash ho jayegi |
-| `Main` | Entry point aur wiring | Layers ko jodta hai aur 12-option menu chalata hai | App start karne ka koi rasta nahi rahega |
-
----
-
-## Chapter 6: Har SQL Query Ka Explanation (Line by Line)
-
-### 1. Employee Insert (`JdbcEmployeeRepository.save`)
+### 1. Insert Employee
 ```sql
 INSERT INTO employees (name, email, department, role) VALUES (?, ?, ?, ?)
 ```
-- `id` aur `created_at` nahi bhejte kyunki MySQL `AUTO_INCREMENT` aur `DEFAULT CURRENT_TIMESTAMP` se khud bhar deta hai.
-- `Statement.RETURN_GENERATED_KEYS` dene par `getGeneratedKeys()` se nayi ID milti hai.
+`id` and `created_at` are omitted because MySQL fills both automatically. Passing `Statement.RETURN_GENERATED_KEYS` lets us read the new ID via `getGeneratedKeys()`.
 
 ### 2. Case-Insensitive Email Lookup
 ```sql
@@ -177,19 +164,18 @@ SELECT id, name, email, department, role, created_at
 FROM employees
 WHERE LOWER(email) = LOWER(?)
 ```
-- `LOWER()` dono taraf lagane se `Aarav@Company.com` aur `aarav@company.com` same maane jaate hain.
+Lowercasing both sides treats `Aarav@Company.com` and `aarav@company.com` as duplicates.
 
-### 3. Employee Search (`LIKE`)
+### 3. Employee Search
 ```sql
 SELECT id, name, email, department, role, created_at
 FROM employees
 WHERE LOWER(name) LIKE ? OR LOWER(email) LIKE ? OR LOWER(department) LIKE ? OR LOWER(role) LIKE ?
 ORDER BY id ASC
 ```
-- Java me `pattern = "%" + keyword.toLowerCase() + "%"` banate hain.
-- `%` ka matlab: "is word ke aage ya peeche kuch bhi ho sakta hai."
+The `%` wildcards are wrapped in Java (`"%" + keyword.toLowerCase() + "%"`) and bound as a parameter.
 
-### 4. Tasks With Employee Name (`INNER JOIN`)
+### 4. Tasks With Owner Name (`INNER JOIN`)
 ```sql
 SELECT t.id, t.title, t.description, t.employee_id, e.name AS employee_name,
        t.priority, t.status, t.due_date, t.created_at
@@ -197,9 +183,7 @@ FROM tasks t
 INNER JOIN employees e ON t.employee_id = e.id
 ORDER BY t.due_date ASC, t.id ASC
 ```
-- `t` aur `e` table ke chhote nickname (alias) hain.
-- `ON t.employee_id = e.id` batata hai ki task ko uske sahi employee se kaise jodna hai.
-- `e.name AS employee_name` se hume bina extra query ke owner ka naam mil jata hai!
+Table aliases (`t`, `e`) keep it readable. `e.name AS employee_name` brings back the owner's name in the same round trip.
 
 ### 5. Dynamic Safe Task Filter
 ```sql
@@ -211,24 +195,23 @@ WHERE 1 = 1
   AND t.employee_id = ?
 ORDER BY t.due_date ASC, t.id ASC
 ```
-- `WHERE 1 = 1` ek popular trick hai: iske baad har optional filter `AND ...` se aaram se jud jata hai!
-- Zaroori rule: user ki text value kabhi SQL string me nahi jodi jaati — sirf `?` placeholder jodte hain aur value `setObject(...)` se bhejte hain.
+Starting with `WHERE 1 = 1` lets each optional filter append `AND ...` cleanly. Only hardcoded SQL fragments and `?` placeholders are appended — user values go straight into `PreparedStatement.setObject()`.
 
-### 6. Dashboard Overdue Count
+### 6. Overdue Task Count
 ```sql
 SELECT COUNT(*) AS total
 FROM tasks
 WHERE status <> 'DONE' AND due_date < CURRENT_DATE
 ```
-- `<>` ka matlab "not equal to". Jo task `DONE` nahi hai aur uski `due_date` aaj se pehle ki hai, wahi overdue hai!
+`<>` means not equal. Any unfinished task whose due date is before today counts as overdue.
 
-### 7. Dashboard `GROUP BY` (Status aur Priority)
+### 7. Counts by Status / Priority
 ```sql
 SELECT status, COUNT(*) AS total FROM tasks GROUP BY status
 ```
-- `GROUP BY status` saare `TODO` ko ek group, `IN_PROGRESS` ko doosra, `DONE` ko teesra group banata hai, aur `COUNT(*)` har group ke rows ginta hai.
+`GROUP BY` groups rows sharing the same status and counts each bucket on the database side.
 
-### 8. Dashboard Tasks Per Employee (`LEFT JOIN`)
+### 8. Tasks per Employee (`LEFT JOIN`)
 ```sql
 SELECT e.name AS employee_name, COUNT(t.id) AS total
 FROM employees e
@@ -236,144 +219,126 @@ LEFT JOIN tasks t ON e.id = t.employee_id
 GROUP BY e.id, e.name
 ORDER BY total DESC, e.name ASC
 ```
-- Yahan `INNER JOIN` nahi, `LEFT JOIN` use kiya hai — kyun? Taaki agar kisi naye employee ke paas **0 tasks** hon, to bhi dashboard me `0 task(s)` dikhe aur wo list se gayab na ho!
-- Aur `COUNT(t.id)` likha hai (`COUNT(*)` nahi), kyunki `LEFT JOIN` me 0 task wale employee ke liye `t.id` `NULL` hota hai aur `COUNT(t.id)` sahi `0` deta hai!
+`LEFT JOIN` ensures employees with zero tasks still appear on the dashboard. Using `COUNT(t.id)` instead of `COUNT(*)` is important: when `t` has no matching row, `t.id` is `NULL`, so `COUNT(t.id)` accurately returns `0` instead of `1`.
 
 ---
 
-## Chapter 7: `PreparedStatement` aur SQL Injection
+## Chapter 7: `PreparedStatement` and SQL Injection
 
-### SQL Injection Kya Hai? (Galat Tarika — KABHI Mat Likhna!)
-Maan lo kisi ne string jodkar aisi query banayi:
+### Unsafe Pattern (Never Do This)
 ```java
-// KHATARNAK CODE! Aisa kabhi mat likhna!
 String sql = "SELECT * FROM employees WHERE email = '" + userInput + "'";
 ```
-Agar koi hacker `userInput` me ye daal de:
-```text
-' OR '1'='1
-```
-To asli SQL ban jayega:
+If someone types `' OR '1'='1`, the query turns into:
 ```sql
 SELECT * FROM employees WHERE email = '' OR '1'='1'
 ```
-Kyunki `'1'='1'` hamesha TRUE hota hai, hacker bina sahi email jaane saara data nikal lega! Isse bhi bura: wo `DROP TABLE` jaise commands bhej sakta hai.
+Because `'1'='1'` is always true, the filter breaks and returns every row in the table.
 
-### `PreparedStatement` Isse Kaise Rokta Hai? (Sahi Tarika)
+### Safe Pattern (`PreparedStatement`)
 ```java
 String sql = "SELECT * FROM employees WHERE email = ?";
 PreparedStatement statement = connection.prepareStatement(sql);
 statement.setString(1, userInput);
 ```
-Database ko query **pehle** mil jaati hai (template ke roop me) aur `userInput` **baad me** sirf ek plain text **data** ki tarah jaata hai. Ab agar hacker `' OR '1'='1` bhi daale, to database sirf us email ko dhoondhega jiska asli naam literal string `' OR '1'='1` ho — jo kabhi match nahi karega!
-
-**Golden Rule:** SQL me user input ke liye hamesha `?` lagao. String `+` se kabhi value mat jodo!
+The SQL structure is compiled first with a placeholder; `userInput` is sent strictly as data. Even `' OR '1'='1` is searched literally as an email string and matches nothing.
 
 ---
 
-## Chapter 8: Transaction, `COMMIT`, aur `ROLLBACK`
+## Chapter 8: Transactions, `COMMIT`, and `ROLLBACK`
 
-### Bank Wala Example
-Maan lo Rahul ke account se Priya ke account me ₹1,000 bhejne hain:
-1. Query A: Rahul ke balance se ₹1,000 minus karo.
-2. Query B: Priya ke balance me ₹1,000 plus karo.
+Think of transferring money between two bank accounts:
+1. Subtract $100 from Account A.
+2. Add $100 to Account B.
 
-Socho Query A chal gayi aur bijli chali gayi — Query B nahi chali! Rahul ke paise kat gaye aur Priya ko mile nahi. Ye disaster hai!
+If step 1 succeeds and the app crashes before step 2, the money disappears. A transaction groups both statements so either **both succeed (`COMMIT`)** or **neither takes effect (`ROLLBACK`)**.
 
-**Transaction** dono queries ko ek **ek-package (atomic unit)** bana deta hai:
-- Dono safal → **`COMMIT`** (dono permanent save!)
-- Ek bhi fail → **`ROLLBACK`** (dono undo, pehle jaisa safe!)
+### How This App Uses a Transaction (`JdbcEmployeeRepository.deleteAndReassignTasks`)
+1. `connection.setAutoCommit(false);` — pause auto-saving each query immediately.
+2. Confirm `targetEmployeeId` exists.
+3. Run `UPDATE tasks SET employee_id = ? WHERE employee_id = ?`.
+4. Run `DELETE FROM employees WHERE id = ?`.
+5. Call `connection.commit();` once both succeed.
+6. In any `catch` block, call `connection.rollback();` so nothing is left half-done.
+7. In `finally`, restore `connection.setAutoCommit(true);` and close the connection.
 
-### Humare Project Me Transaction (`JdbcEmployeeRepository.deleteAndReassignTasks`)
-Jab hum kisi employee ko delete karte hain jiske naam par tasks hain:
-1. `connection.setAutoCommit(false);` — automatic save band karo.
-2. Target employee exist karta hai ya nahi, check karo.
-3. **Query A:** `UPDATE tasks SET employee_id = ? WHERE employee_id = ?`
-4. **Query B:** `DELETE FROM employees WHERE id = ?`
-5. Dono safal → `connection.commit();`
-6. Koi error aaya → `connection.rollback();` (na task transfer honge, na employee delete hoga!)
-7. `finally` block → `connection.setAutoCommit(true);` aur connection close.
-
-Isko tum khud **Option 5** me chala kar dekh sakte ho, aur **`EmployeeServiceTest`** ke test #8 (COMMIT) aur #9 (ROLLBACK) me verify hua hai!
+You can try this interactively via **Option 5**, and see it verified automatically in `EmployeeServiceTest` (tests 8 and 9).
 
 ---
 
-## Chapter 9: Aam Galtiyan aur Unka Ilaaj
+## Chapter 9: Common Errors and First Checks
 
-| Error / Symptom | Iska Matlab | Pehle Kya Check Karo |
+| Error / Code | Meaning | First thing to check |
 |---|---|---|
-| `Communications link failure` / `Connection refused` | MySQL server band hai ya port galat hai | `docker compose ps` chalao (ya local MySQL service check karo) aur `database.properties` me `3306` dekho |
-| `Access denied for user` (Code `1045`) | Username ya password galat hai | `database.properties` ke `db.username` / `db.password` ko `docker-compose.yml` se exact match karo |
-| `Unknown database 'task_manager_db'` (Code `1049`) | Database abhi bana nahi hai | `CREATE DATABASE task_manager_db;` chalao ya Docker setup dobara check karo |
-| `Table 'task_manager_db.employees' doesn't exist` (Code `1146`) | Schema script nahi chali hai | `sql/schema.sql` run karo. Docker me: `docker compose down -v` phir `docker compose up -d` |
-| `Foreign key constraint fails` (Code `1451` / `1452`) | Task hote hue employee delete kar rahe ho, ya nakli `employee_id` diya hai | Pehle tasks kisi doosre employee ko transfer karo, ya sahi Employee ID check karo |
-| `Duplicate entry ... for key 'email'` (Code `1062`) | Same email doosre employee ka pehle se hai | Koi naya unique email use karo |
-| `No suitable driver` / `ClassNotFoundException` | `mysql-connector-j` jar classpath me nahi hai | `pom.xml` check karo aur `mvn clean package` karke `java -jar ...` se chalao |
-| `Config file 'database.properties' nahi mili` | Root folder me config file missing hai | `database.properties.example` ko copy karke `database.properties` banao |
+| `Communications link failure` / `Connection refused` | Server is stopped or wrong port | Run `docker compose ps` (or check local MySQL service) and verify port `3306` in `database.properties`. |
+| `Access denied for user` (`1045`) | Wrong username or password | Compare `database.properties` against `docker-compose.yml` or your local MySQL user. |
+| `Unknown database 'task_manager_db'` (`1049`) | Database hasn't been created | Run `CREATE DATABASE task_manager_db;` and check `db.url`. |
+| `Table ... doesn't exist` (`1146`) | Schema script hasn't run | Run `sql/schema.sql` (Docker: `docker compose down -v` then `docker compose up -d`). |
+| `Foreign key constraint fails` (`1451` / `1452`) | Invalid `employee_id` or deleting an employee with tasks | Verify the target employee ID exists, or reassign tasks first. |
+| `Duplicate entry ... for key 'email'` (`1062`) | Email already exists | Use a unique email address. |
+| `No suitable driver` / `ClassNotFoundException` | MySQL driver missing from classpath | Check `pom.xml`, run `mvn clean package`, launch the shaded JAR. |
+| `Config file 'database.properties' was not found` | Local config file not created yet | Copy `database.properties.example` to `database.properties`. |
 
 ---
 
-## Chapter 10: Khud Try Karo (10 Exercises — Aasan se Mushkil)
+## Chapter 10: Practice Exercises (Easy to Hard)
 
-1. **Easy:** `seed.sql` me apna naam as a 4th employee add karo aur 1 task khud ko assign karke Dashboard dekho.
-2. **Easy:** Ek naya employee add karo jiska email pehle se hai — dekho Service error deta hai. Phir direct MySQL terminal se wahi duplicate INSERT try karo — dekho database bhi rokta hai!
-3. **Easy:** `schema.sql` ke `employees` table me ek optional column `phone VARCHAR(20)` add karne ka plan banao. Socho kin-kin files me change aayega?
-4. **Medium:** `TaskService` me ek rule add karo: `CRITICAL` priority task ki due date 7 din ke andar honi chahiye. Uske liye JUnit 5 test likho!
-5. **Medium:** `JdbcTaskRepository` me ek naya method `findOverdueTasks()` likho jo sirf overdue tasks SQL se laaye (`WHERE status <> 'DONE' AND due_date < CURRENT_DATE`).
-6. **Medium:** `ConsoleInput` ki tarah `Employee` list ko ek clean ASCII table format me print karke dikhao.
-7. **Hard:** Ek `task_history` table banao jo store kare ki kis task ka status kab aur kis status se kis status me badla. `updateStatus()` ko Transaction me badal kar dono update + history insert ek saath karo!
-8. **Hard:** `JdbcEmployeeRepository.search()` me pagination (`LIMIT ? OFFSET ?`) add karo taaki agar 10,000 employees hon to ek baar me sirf 10 aayein.
-9. **Hard:** `DatabaseConnection` me ek simple timing log add karo jo print kare ki kaun si SQL query kitne millisecond me chali (optional debug flag `db.debug=true` ke saath).
-10. **Bonus Challenge:** `InMemoryEmployeeRepository` ko sirf practice ke liye dobara likhkar `Main.java` me 2 lines badal kar dekho — bina Service layer chhue poora app memory par chal jayega!
+1. Add yourself as a 4th employee in `sql/seed.sql` and assign one task to see it on the dashboard.
+2. Try inserting a duplicate email from the app (service error), then directly via SQL (database `UNIQUE` error).
+3. Design a change to add an optional `phone VARCHAR(20)` column to `employees`. List every file you would update.
+4. Add a rule in `TaskService`: `CRITICAL` tasks must have a due date within 7 days. Write a JUnit 5 test for it.
+5. Add `findOverdueTasks()` to `TaskRepository` and `JdbcTaskRepository` using SQL `WHERE status <> 'DONE' AND due_date < CURRENT_DATE`.
+6. Format the employee list output as aligned columns instead of pipe-separated lines.
+7. Add a `task_history` table tracking status changes and update `updateStatus()` to write both rows in one transaction.
+8. Add pagination (`LIMIT ? OFFSET ?`) to `JdbcEmployeeRepository.search()`.
+9. Add an optional `db.debug=true` flag in `database.properties` to log query execution times in milliseconds.
+10. Write a temporary `InMemoryEmployeeRepository` implementing `EmployeeRepository` and swap it in `Main.java` to confirm `EmployeeService` still works unchanged.
 
 ---
 
-## Chapter 11: Interview ke 10 Sawal (Seedhe Jawab Ke Saath)
+## Chapter 11: 10 Interview Questions & Answers
 
-1. **JDBC kya hai aur JDBC Driver kya karta hai?**  
-   JDBC Java ki standard API hai database se baat karne ke liye. JDBC Driver (jaise `mysql-connector-j`) Java calls ko specific database ke network protocol me translate karta hai.
+1. **What is JDBC and what does a JDBC driver do?**  
+   JDBC is Java's standard database API. The driver translates Java calls into the target database's wire protocol.
 
-2. **`Statement` aur `PreparedStatement` me kya farak hai?**  
-   `PreparedStatement` pre-compiled hota hai, `?` placeholders use karta hai, aur SQL injection se bachata hai. `Statement` plain string chalata hai aur user input ke saath unsafe hota hai.
+2. **Difference between `Statement` and `PreparedStatement`?**  
+   `PreparedStatement` compiles SQL separately from parameters using `?` placeholders, protecting against SQL injection and improving readability. `Statement` executes raw SQL strings and is unsafe with concatenated user input.
 
-3. **SQL Injection kya hai aur kaise rokte hain?**  
-   User input ke through SQL query ka matlab badal dena (jaise `' OR '1'='1`). Isse rokne ka sabse pakka tarika `PreparedStatement` aur parameterized queries hain.
+3. **What is SQL injection and how do you prevent it?**  
+   Injecting untrusted input into a SQL string so it changes query logic (e.g., `' OR '1'='1`). Prevent it by always using parameterized queries (`PreparedStatement`).
 
-4. **`try-with-resources` JDBC me kyun zaroori hai?**  
-   `Connection`, `PreparedStatement`, aur `ResultSet` external resources hain. `try-with-resources` guarantee deta hai ki exception aaye tab bhi sab automatic close ho jayein — connection leak nahi hota.
+4. **Why is `try-with-resources` important with JDBC?**  
+   `Connection`, `PreparedStatement`, and `ResultSet` hold external resources. `try-with-resources` guarantees they close even when exceptions occur, preventing leaks.
 
 5. **`executeQuery()` vs `executeUpdate()`?**  
-   `executeQuery()` `SELECT` ke liye hota hai aur `ResultSet` return karta hai. `executeUpdate()` `INSERT`, `UPDATE`, `DELETE` ke liye hota hai aur affected row count (`int`) return karta hai.
+   `executeQuery()` is for `SELECT` statements and returns a `ResultSet`. `executeUpdate()` is for `INSERT`, `UPDATE`, and `DELETE` and returns the affected row count.
 
-6. **Insert ke baad generated Primary Key kaise nikalte hain?**  
-   `connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)` se statement banate hain aur `executeUpdate()` ke baad `statement.getGeneratedKeys()` `ResultSet` padhte hain.
+6. **How do you get the auto-generated primary key after an `INSERT`?**  
+   Pass `Statement.RETURN_GENERATED_KEYS` to `prepareStatement(...)`, execute the insert, then read the key from `statement.getGeneratedKeys()`.
 
-7. **Transaction kya hai aur `autoCommit(false)` kyun karte hain?**  
-   Multiple SQL operations ko ek atomic unit me chalana. `setAutoCommit(false)` karne par changes `commit()` call hone tak permanent nahi hote, aur error par `rollback()` se sab undo ho jata hai.
+7. **What is a transaction and why call `setAutoCommit(false)`?**  
+   A transaction executes multiple SQL statements atomically. Disabling auto-commit delays persistence until `commit()` is called, allowing `rollback()` if anything fails midway.
 
-8. **`INNER JOIN` aur `LEFT JOIN` me farak (humare project se)?**  
-   Task list me `INNER JOIN` use kiya kyunki har task ka ek asli employee zaroor hota hai. Dashboard me `LEFT JOIN` use kiya taaki 0 task wale employee bhi list me dikhein.
+8. **`INNER JOIN` vs `LEFT JOIN` in this codebase?**  
+   Task listings use `INNER JOIN` because every task belongs to an existing employee. The dashboard's employee breakdown uses `LEFT JOIN` so employees with 0 tasks still appear.
 
-9. **Search/filter aur Dashboard counting SQL me kyun karni chahiye, Java me kyun nahi?**  
-   Database indexes aur optimized engine use karta hai. 1 lakh rows network par Java me laakar loop chalana slow aur memory-heavy hai; SQL sirf final chhota result bhejta hai.
+9. **Why filter and count in SQL instead of looping in Java?**  
+   Databases use indexes and avoid transferring thousands of rows over the network just to discard or count them in application memory.
 
-10. **Unique email ka rule Service aur Database dono jagah kyun lagate hain?**  
-    Service friendly validation message deti hai. Database (`UNIQUE` constraint) ultimate safety net hai agar koi dusra app ya concurrent request ek saath same email daalne ki koshish kare.
+10. **Why validate unique email in both Java and SQL?**  
+    Java gives immediate, user-friendly feedback. The SQL `UNIQUE` constraint protects data integrity against race conditions and external writes.
 
 ---
 
-## Chapter 12: Mastery Checklist
+## Chapter 12: Quick Readiness Checklist
 
-Is project ko poora samajhne ke baad tumhe ye sab aa chuka hona chahiye:
-- [ ] Database, table, row, column, Primary Key, Foreign Key samjha sakta hoon
-- [ ] Docker Compose se MySQL 8 start karke `schema.sql` aur `seed.sql` verify kar sakta hoon
-- [ ] `database.properties` use karke bina password hardcode kiye `Connection` bana sakta hoon
-- [ ] `try-with-resources` se `Connection`, `PreparedStatement`, `ResultSet` leak-free close kar sakta hoon
-- [ ] Repository interface pattern ka fayda apne shabdon me samjha sakta hoon
-- [ ] `PreparedStatement` + `getGeneratedKeys()` likh sakta hoon aur SQL injection rok sakta hoon
-- [ ] `WHERE`, `LIKE`, `INNER JOIN`, `LEFT JOIN`, `COUNT`, aur `GROUP BY` queries padh aur likh sakta hoon
-- [ ] `setAutoCommit(false)`, `commit()`, aur `rollback()` se real transaction likh sakta hoon
-- [ ] JUnit 5 + H2 in-memory DB se service + repository tests chala sakta hoon
-- [ ] Common MySQL errors (`1045`, `1049`, `1146`, `1062`, `1451`, `Connection refused`) dekh kar pehla check bata sakta hoon
-
-Ab tum **Project 3 (Spring Boot REST API)** ke liye bilkul ready ho!
+- [ ] Can explain tables, rows, columns, primary keys, and foreign keys clearly
+- [ ] Can start MySQL 8 via Docker Compose or locally and load `schema.sql` and `seed.sql`
+- [ ] Never hardcodes credentials; loads them from `database.properties`
+- [ ] Closes JDBC resources safely with `try-with-resources`
+- [ ] Can explain why repository interfaces keep services decoupled from JDBC
+- [ ] Uses `PreparedStatement` and `getGeneratedKeys()` consistently
+- [ ] Reads and writes `WHERE`, `LIKE`, `INNER JOIN`, `LEFT JOIN`, `COUNT`, and `GROUP BY`
+- [ ] Writes real transactions using `setAutoCommit(false)`, `commit()`, and `rollback()`
+- [ ] Runs and writes JUnit 5 tests backed by H2 in MySQL mode
+- [ ] Recognizes common MySQL errors (`1045`, `1049`, `1146`, `1062`, `1451`, connection refused)

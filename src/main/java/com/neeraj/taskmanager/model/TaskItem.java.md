@@ -1,8 +1,6 @@
 <!-- Author: Neeraj Singh -->
 # TaskItem.java
 
-`tasks` table ki ek row ko represent karta hai, bas ek extra field ke saath: `employeeName`.
+Row model for `tasks`, plus one extra field: `employeeName`.
 
-Ye column `tasks` table me exist **nahi** karta! Wo `JdbcTaskRepository` ke `INNER JOIN` se aata hai, taaki list dekhne par user ko sirf `employee_id = 2` ki jagah `Priya Verma (ID: 2)` dikhe.
-
-Chhota helper `isOverdue()` bhi yahi rakha hai — agar task `DONE` nahi hai aur `dueDate` aaj se pehle ki hai to `true` return karta hai.
+That column does not exist on the `tasks` table itself — `JdbcTaskRepository` populates it via `INNER JOIN employees` so the UI displays `Priya Verma (ID: 2)` instead of a bare ID. `isOverdue()` flags unfinished tasks whose due date has already passed.
