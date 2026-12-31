@@ -1,0 +1,33 @@
+# Author: Neeraj Singh
+# Project 2: Employee Task Management System (JDBC + MySQL 8)
+# Docker Compose file: bina MySQL install kiye ek command me MySQL 8 chalane ke liye.
+# Command: docker compose up -d
+
+services:
+  mysql-db:
+    image: mysql:8.0
+    container_name: task-manager-mysql
+    restart: unless-stopped
+    environment:
+      # Root password aur app ke liye alag database + user
+      MYSQL_ROOT_PASSWORD: root_password_change_me
+      MYSQL_DATABASE: task_manager_db
+      MYSQL_USER: task_user
+      MYSQL_PASSWORD: task_password_123
+    ports:
+      # Host ka 3306 port -> Container ke 3306 port se judega
+      - "3306:3306"
+    volumes:
+      # Named volume: container band/restart karne par bhi aapka data safe rahega
+      - mysql_data:/var/lib/mysql
+      # Pehli baar start hone par MySQL ye scripts order me (01, 02) apne aap chala dega
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./sql/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "task_user", "-ptask_password_123"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+volumes:
+  mysql_data:

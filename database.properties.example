@@ -1,0 +1,21 @@
+# Author: Neeraj Singh
+# Project 2: Database Configuration EXAMPLE file
+#
+# GitHub se clone karne ke baad pehla step:
+# Is file ko copy karke 'database.properties' naam se save karo:
+#   Windows CMD/PowerShell : copy database.properties.example database.properties
+#   Linux / macOS / GitBash: cp database.properties.example database.properties
+#
+# Option 1 (Docker Compose use kar rahe ho to):
+#   db.username=task_user
+#   db.password=task_password_123
+#
+# Option 2 (Apna local MySQL 8 use kar rahe ho to):
+#   Apna local port (default 3306), username (jaise root) aur apna password bharo.
+#
+# Zaroori rule:
+# Real password kabhi Java code me hardcode mat karo aur Git par commit mat karo!
+
+db.url=jdbc:mysql://localhost:3306/task_manager_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Kolkata
+db.username=YOUR_MYSQL_USERNAME
+db.password=YOUR_MYSQL_PASSWORD

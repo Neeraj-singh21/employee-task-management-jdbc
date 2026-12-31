@@ -1,0 +1,21 @@
+# Author: Neeraj Singh
+# Project 2: Employee Task Management System (JDBC + MySQL 8)
+
+# Maven build output (compiled classes aur JAR)
+target/
+
+# Asli database credentials Git par kabhi push nahi karne chahiye!
+# Sirf database.properties.example push hota hai.
+database.properties
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# OS files
+.DS_Store
+Thumbs.db
